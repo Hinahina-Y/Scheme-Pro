@@ -2,9 +2,57 @@
 #include "Exception.h"
 
 #include <stdexcept>
+#include <limits>
 
 namespace Lexer
 {
+    namespace
+    {
+        int radixTransform(size_t radix,char ch)//进行进制转换
+        {
+            if(radix==16)
+            {
+                if(ch>='0'&&ch<='9')
+                    return ch-'0';
+                else if(ch>='a'&&ch<='f')
+                    return ch-'a'+10;
+                else if(ch>='A'&&ch<='F')
+                    return ch-'A'+10;
+                else
+                    return -1;
+            }
+            else if(radix<=10&&radix>=2)
+                return (ch-'0'<radix&&ch-'0'>=0)?(ch-'0'):-1;
+        }
+
+        int64_t numberGet(size_t radix, std::string s) //返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
+        {
+            int64_t maxint=(int64_t)std::numeric_limits<int>::max()+1;
+            size_t index=0;
+            int64_t sum=0;
+            if(s.empty())
+                return -1;
+            while(index<s.size())
+            {
+                if(!digit_check(radix,s[index]))
+                    return -1;
+                if(sum*radix+radixTransform(radix,s[index])>maxint)
+                    return -1;
+                sum=sum*index+radixTransform(radix,s[index]);
+                index++;
+            }
+            return sum;
+        }
+
+        bool isInt(int64_t num,bool negetive)//更精确的处理int范围
+        {
+            if(negetive)
+                return -num>(int64_t)std::numeric_limits<int>::min();
+            else
+                return num<(int64_t)std::numeric_limits<int>::max();
+        }
+    }
+
     bool validSymbol(const std::string &token)
     {
         // TODO Reader: Which ordinary and peculiar identifiers are valid?
@@ -100,7 +148,53 @@ namespace Lexer
     validNumber(const std::string &token)
     {
         // TODO Reader: How should integers and exact rational numbers be distinguished?
-        
+        if (token.empty())
+            return std::nullopt;
+
+        size_t radix = 10, index = 0, ration_index = 0;
+        bool negetive = false;
+        // 进制处理
+        if (token[0] == '#')
+        {
+            if (token.size() <= 3)
+                return std::nullopt;
+            if (token[1] == 'b')
+                radix = 2;
+            else if (token[1] == 'o')
+                radix = 8;
+            else if (token[1] == 'd')
+                radix = 10;
+            else if (token[1] == 'x')
+                radix = 16;
+            else
+                return std::nullopt;
+            index = 2;
+        }
+
+        if (token[index] == '+')
+            index++;
+        else if (token[index] == '-')
+        {
+            index++;
+            negetive = true;
+        }
+        // 有理数处理
+        ration_index = token.find('/', index);
+        if (ration_index == std::string::npos)
+        {
+            int64_t sum=numberGet(radix,token.substr(index));
+            if(sum==-1||!isInt(sum,negetive))
+                return std::nullopt;
+            return negetive?(int)(-sum):(int)sum;
+        }
+        else
+        {
+            int64_t numerator=numberGet(radix,token.substr(index,ration_index-index));
+            int64_t denominator=numberGet(radix,token.substr(ration_index+1));
+            if(numerator==-1||denominator==-1||!isInt(numerator,negetive)||isInt(denominator,false))
+                return std::nullopt;
+            return negetive?((int)(-numerator),(int)denominator):((int)numerator,(int)denominator);
+        }
     }
 }
 
