@@ -8,6 +8,19 @@ namespace Lexer
 {
     namespace
     {
+        int64_t gcd(int64_t x,int64_t y)
+        {
+            if(y==0)
+            {
+                return x;
+            }
+            if(x<y)
+            {
+                std::swap(x,y);
+            }
+            return gcd(y,x%y);
+        }
+
         int radixTransform(size_t radix,char ch)//进行进制转换
         {
             if(radix==16)
@@ -38,7 +51,7 @@ namespace Lexer
                     return -1;
                 if(sum*radix+radixTransform(radix,s[index])>maxint)
                     return -1;
-                sum=sum*index+radixTransform(radix,s[index]);
+                sum=sum*radix+radixTransform(radix,s[index]);
                 index++;
             }
             return sum;
@@ -47,9 +60,9 @@ namespace Lexer
         bool isInt(int64_t num,bool negetive)//更精确的处理int范围
         {
             if(negetive)
-                return -num>(int64_t)std::numeric_limits<int>::min();
+                return -num>=(int64_t)std::numeric_limits<int>::min();
             else
-                return num<(int64_t)std::numeric_limits<int>::max();
+                return num<=(int64_t)std::numeric_limits<int>::max();
         }
     }
 
@@ -100,13 +113,13 @@ namespace Lexer
         for (const auto &s : special_initial)
             if (s == ch)
                 return true;
-        return is_digit(ch) || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
     }
 
     bool CharSets::is_special_subsequent(char ch)
     {
         // TODO Reader: Which punctuation may follow an identifier's first character?
-        char special_subsequent[] = {'+', '.', '\\', '-', '@'};
+        char special_subsequent[] = {'+', '.', '-', '@'};
         for (const auto &s : special_subsequent)
             if (s == ch)
                 return true;
@@ -116,7 +129,7 @@ namespace Lexer
     bool CharSets::is_peculiar_identifier(char ch)
     {
         // TODO Reader: Which single special characters are identifiers?
-        return ch == '+' || ch == '-' || ch == '.';
+        return ch == '+' || ch == '-' ;
     }
 
     bool CharSets::is_delimiter(char ch)
@@ -156,7 +169,7 @@ namespace Lexer
         // 进制处理
         if (token[0] == '#')
         {
-            if (token.size() <= 3)
+            if (token.size() <= 2)
                 return std::nullopt;
             if (token[1] == 'b')
                 radix = 2;
@@ -185,15 +198,16 @@ namespace Lexer
             int64_t sum=numberGet(radix,token.substr(index));
             if(sum==-1||!isInt(sum,negetive))
                 return std::nullopt;
-            return negetive?(int)(-sum):(int)sum;
+            return negetive?static_cast<int>(-sum):static_cast<int>(sum);
         }
         else
         {
             int64_t numerator=numberGet(radix,token.substr(index,ration_index-index));
             int64_t denominator=numberGet(radix,token.substr(ration_index+1));
-            if(numerator==-1||denominator==-1||!isInt(numerator,negetive)||isInt(denominator,false))
+            if(numerator==-1||denominator==-1||denominator==0||!isInt(numerator,negetive)||!isInt(denominator,false))
                 return std::nullopt;
-            return negetive?((int)(-numerator),(int)denominator):((int)numerator,(int)denominator);
+            int64_t g=gcd(numerator,denominator);
+            return std::make_pair(negetive?static_cast<int>(-numerator/g):static_cast<int>(numerator/g),static_cast<int>(denominator/g));
         }
     }
 }
@@ -227,6 +241,6 @@ namespace Reader
     Datum read_datum(CharStream &charstream)
     {
         // TODO Reader: How should atoms, lists, comments, and abbreviations be read?
-        throw SchemeException::Reader_Error("Reader implementation is incomplete");
+        
     }
 }
