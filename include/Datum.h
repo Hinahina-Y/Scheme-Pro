@@ -91,6 +91,7 @@ namespace Datum_Utility
     };
 
     template<typename T,Datum_Type D>
-    Datum packDatum(T val);//根据val打包一个val
+    Datum packDatum(T val);//根据val打包一个datum
+    Datum make_symbolDatum(std::string s);//一个简单的包装函数，包装符号
 }
 #endif //SCHEME_PRO_DATUM_H
