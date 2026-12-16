@@ -6,63 +6,76 @@
 
 namespace Lexer
 {
-    namespace
+    namespace // 一些有理数，整数处理的工具函数
     {
-        int64_t gcd(int64_t x,int64_t y)
+        int64_t gcd(int64_t x, int64_t y)
         {
-            if(y==0)
-            {
+            if (y == 0)
                 return x;
-            }
-            if(x<y)
-            {
-                std::swap(x,y);
-            }
-            return gcd(y,x%y);
+            if (x < y)
+                std::swap(x, y);
+            return gcd(y, x % y);
         }
 
-        int radixTransform(size_t radix,char ch)//进行进制转换
+        int getRadix(char ch) // 将字母转化为对应进制值
         {
-            if(radix==16)
+            switch (ch)
             {
-                if(ch>='0'&&ch<='9')
-                    return ch-'0';
-                else if(ch>='a'&&ch<='f')
-                    return ch-'a'+10;
-                else if(ch>='A'&&ch<='F')
-                    return ch-'A'+10;
+            case 'b':
+                return 2;
+            case 'o':
+                return 8;
+            case 'd':
+                return 10;
+            case 'x':
+                return 16;
+            default:
+                return -1;
+            }
+        }
+
+        int radixTransform(size_t radix, char ch) // 进行进制转换
+        {
+            if (radix == 16)
+            {
+                if (ch >= '0' && ch <= '9')
+                    return ch - '0';
+                else if (ch >= 'a' && ch <= 'f')
+                    return ch - 'a' + 10;
+                else if (ch >= 'A' && ch <= 'F')
+                    return ch - 'A' + 10;
                 else
                     return -1;
             }
-            else if(radix<=10&&radix>=2)
-                return (ch-'0'<radix&&ch-'0'>=0)?(ch-'0'):-1;
+            else if (radix <= 10 && radix >= 2)
+                return (ch - '0' < radix && ch - '0' >= 0) ? (ch - '0') : -1;
         }
 
-        int64_t numberGet(size_t radix, std::string s) //返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
+        int64_t numberGet(size_t radix, std::string s) // 返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
         {
-            int64_t maxint=(int64_t)std::numeric_limits<int>::max()+1;
-            size_t index=0;
-            int64_t sum=0;
-            if(s.empty())
+            int64_t maxint = (int64_t)std::numeric_limits<int>::max() + 1;
+            size_t index = 0;
+            int64_t sum = 0;
+            if (s.empty())
                 return -1;
-            while(index<s.size())
+            while (index < s.size())
             {
-                if(!digit_check(radix,s[index]))
+                if (!digit_check(radix, s[index]))
                     return -1;
-                if(sum*radix+radixTransform(radix,s[index])>maxint)
+                if (sum * radix + radixTransform(radix, s[index]) > maxint)
                     return -1;
-                sum=sum*radix+radixTransform(radix,s[index]);
+                sum = sum * radix + radixTransform(radix, s[index]);
                 index++;
             }
             return sum;
         }
 
-        bool isInt(int64_t num,bool negetive)//更精确的处理int范围
+        bool isInt(int64_t num, bool negetive) // 更精确的处理int范围
         {
-            if(negetive)
-                return -num>=(int64_t)std::numeric_limits<int>::min();
+            if (negetive)
+                return -num >= (int64_t)std::numeric_limits<int>::min();
             else
-                return num<=(int64_t)std::numeric_limits<int>::max();
+                return num <= (int64_t)std::numeric_limits<int>::max();
         }
     }
 
@@ -129,7 +142,7 @@ namespace Lexer
     bool CharSets::is_peculiar_identifier(char ch)
     {
         // TODO Reader: Which single special characters are identifiers?
-        return ch == '+' || ch == '-' ;
+        return ch == '+' || ch == '-';
     }
 
     bool CharSets::is_delimiter(char ch)
@@ -153,7 +166,7 @@ namespace Lexer
         case 16:
             return CharSets::is_hex_digit(ch);
         default:
-            throw SchemeException::Reader_Error("Undefined radix.");
+            throw SchemeException::Fatal_Error("Undefined radix.");
         }
     }
 
@@ -171,15 +184,8 @@ namespace Lexer
         {
             if (token.size() <= 2)
                 return std::nullopt;
-            if (token[1] == 'b')
-                radix = 2;
-            else if (token[1] == 'o')
-                radix = 8;
-            else if (token[1] == 'd')
-                radix = 10;
-            else if (token[1] == 'x')
-                radix = 16;
-            else
+            radix = getRadix(token[1]);
+            if (radix == -1)
                 return std::nullopt;
             index = 2;
         }
@@ -195,25 +201,26 @@ namespace Lexer
         ration_index = token.find('/', index);
         if (ration_index == std::string::npos)
         {
-            int64_t sum=numberGet(radix,token.substr(index));
-            if(sum==-1||!isInt(sum,negetive))
+            int64_t sum = numberGet(radix, token.substr(index));
+            if (sum == -1 || !isInt(sum, negetive))
                 return std::nullopt;
-            return negetive?static_cast<int>(-sum):static_cast<int>(sum);
+            return negetive ? static_cast<int>(-sum) : static_cast<int>(sum);
         }
         else
         {
-            int64_t numerator=numberGet(radix,token.substr(index,ration_index-index));
-            int64_t denominator=numberGet(radix,token.substr(ration_index+1));
-            if(numerator==-1||denominator==-1||denominator==0||!isInt(numerator,negetive)||!isInt(denominator,false))
+            int64_t numerator = numberGet(radix, token.substr(index, ration_index - index));
+            int64_t denominator = numberGet(radix, token.substr(ration_index + 1));
+            if (numerator == -1 || denominator == -1 || denominator == 0 || !isInt(numerator, negetive) || !isInt(denominator, false))
                 return std::nullopt;
-            int64_t g=gcd(numerator,denominator);
-            return std::make_pair(negetive?static_cast<int>(-numerator/g):static_cast<int>(numerator/g),static_cast<int>(denominator/g));
+            int64_t g = gcd(numerator, denominator);
+            return std::make_pair(negetive ? static_cast<int>(-numerator / g) : static_cast<int>(numerator / g), static_cast<int>(denominator / g));
         }
     }
 }
 
 namespace Reader
 {
+
     CharStream::CharStream(std::istream &input) : in_(input) {}
 
     int CharStream::peek() const
@@ -229,7 +236,7 @@ namespace Reader
         return character;
     }
 
-    void consume_line(CharStream &charstream) // 消费一行直到换行或文件末尾
+    void consume_line(CharStream &charstream) // 消费一行直到换行符处或文件末尾处
     {
         int character = charstream.peek();
         while (character != EOF && character != '\n')
@@ -238,9 +245,139 @@ namespace Reader
         }
     }
 
+    void skip_trivia(CharStream &charstream) // 跳过不改变语义的字符
+    {
+        int character = charstream.peek();
+        while (character != EOF && (character == ';' || Lexer::CharSets::is_whitespace(static_cast<char>(character))))
+        {
+            if (character == ';')
+            {
+                consume_line(charstream);
+                character = charstream.peek();
+            }
+            else
+                character = charstream.get();
+        }
+    }
+
+    namespace // 给reader的一些工具函数
+    {
+        std::string read_token(CharStream &charstream) // 读到分隔符，作为一个token
+        {
+            std::string token = "";
+            int character = charstream.peek();
+            while (character != EOF && !Lexer::CharSets::is_delimiter(character))
+            {
+                token += static_cast<char>(character);
+                character = charstream.get();
+            }
+            return token;
+        }
+
+        Datum read_pairDatum(CharStream &charstream) // 读取pair/list
+        {
+            std::vector<Datum> datum_list;
+            skip_trivia(charstream);
+            int character = charstream.peek();
+            std::string token;
+            while (character != EOF)
+            {
+                if (character == '.') // 判断是否是dot,不是则按正常逻辑处理
+                {
+                    token = read_token(charstream);
+                    if (token == ".")//是dot
+                    {
+                        skip_trivia(charstream);
+                        datum_list.push_back(read_datum(charstream)); 
+                        skip_trivia(charstream);
+                        character = charstream.peek();
+                        if(character!=')')
+                            throw SchemeException::Reading_Error("Undefined format for a dotted list.",SchemeException::Position::Reader);
+                    }
+                    else//不是dot,判断是否是symbol
+                    {
+                        if(!Lexer::validSymbol(token))
+                            throw SchemeException::Reading_Error("Undefined format for a token.",SchemeException::Position::Reader);
+                        datum_list.push_back(packDatum<std::string,Datum_Type::D_Symbol>(token));
+                    }
+                    continue;
+                }
+                if(character==')')//处理并非dotted list的结束情况
+                {
+                    datum_list.push_back(Datum(std::make_shared<NilDatum>()));//末尾加空列表
+                    (void)charstream.get();
+                    break;
+                }
+                datum_list.push_back(read_datum(charstream)); // 可能抛出错误，有错误直接返回上一级处理.
+                skip_trivia(charstream);
+                character = charstream.peek();
+            }
+            //判断右括号是否匹配
+            if(character==EOF)
+                throw SchemeException::Reading_Error("Existing a mismatched '('",SchemeException::Position::Reader);
+
+            for (size_t index = datum_list.size() - 2; index >= 0; index--)
+                datum_list[index] = packDatum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({datum_list[index], datum_list[index + 1]});
+            return datum_list[0];
+        }
+
+        Datum read_stringDatum(CharStream &charstream)
+        {
+        }
+
+        Datum read_hash(CharStream &charstream)
+        {
+        }
+
+        Datum read_quote(CharStream &charstream)
+        {
+        }
+    }
+
     Datum read_datum(CharStream &charstream)
     {
         // TODO Reader: How should atoms, lists, comments, and abbreviations be read?
-        
+        skip_trivia(charstream);
+        int character = charstream.peek();
+        if (character == EOF)
+            throw SchemeException::Reading_Error("No vaild token in the remaining charstream.", SchemeException::Position::Reader);
+        try
+        {
+            switch (character)
+            {
+            case '(':
+                (void)charstream.get();
+                return read_pairDatum(charstream);
+            case '"':
+                (void)charstream.get();
+                return read_stringDatum(charstream);
+            case '#':
+                (void)charstream.get();
+                return read_hash(charstream);
+            case '\'':
+                (void)charstream.get();
+                return read_quote(charstream);
+            case ')':
+                throw SchemeException::Reading_Error("Existing a mismatched ')'", SchemeException::Position::Reader);
+            default:
+                std::string token = read_token(charstream);
+                std::optional<std::variant<int, std::pair<int, int>>>
+                    number = Lexer::validNumber(token);
+                // 整数或有理数
+                if (number.has_value())
+                    return std::get_if<int>(&number.value()) == nullptr
+                               ? packDatum<std::pair<int, int>, Datum_Type::D_Rational>(std::get<std::pair<int, int>>(number.value()))
+                               : packDatum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
+                // 符号
+                if (Lexer::validSymbol(token))
+                    return packDatum<std::string, Datum_Type::D_Symbol>(token);
+                else
+                    throw SchemeException::Reading_Error("Undefined format for a token.", SchemeException::Position::Reader);
+            }
+        }
+        catch (const SchemeException::Reader_Error &e)
+        {
+            std::cerr << e.what() << '\n';
+        }
     }
 }

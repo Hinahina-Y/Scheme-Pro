@@ -83,4 +83,10 @@ namespace Datum_Utility
     {
         out << "()";
     }
+
+    template<typename T,Datum_Type D>
+    Datum packDatum(T val)//根据val打包一个val
+    {
+        return Datum(std::make_shared<DatumTemplate<T,D>>(val));
+    }
 }

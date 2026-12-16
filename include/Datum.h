@@ -89,5 +89,8 @@ namespace Datum_Utility
             return the_nil;
         }
     };
+
+    template<typename T,Datum_Type D>
+    Datum packDatum(T val);//根据val打包一个val
 }
 #endif //SCHEME_PRO_DATUM_H
