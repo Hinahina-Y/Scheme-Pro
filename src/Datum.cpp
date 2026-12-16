@@ -85,13 +85,23 @@ namespace Datum_Utility
     }
 
     template<typename T,Datum_Type D>
-    Datum packDatum(T val)//根据val打包一个datum
+    Datum make_datum(T val)//根据val打包一个datum
     {
         return Datum(std::make_shared<DatumTemplate<T,D>>(val));
     }
 
+    Datum make_pairDatum(Datum car,Datum cdr)//一个简单的包装函数，包装pair
+    {
+        return make_datum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({car,cdr});
+    }
+
+    Datum make_rationalDatum(std::pair<int,int> number)
+    {
+        return make_datum<std::pair<int, int>, Datum_Type::D_Rational>(number);
+    }
+
     Datum make_symbolDatum(std::string s)//一个简单的包装函数，包装符号
     {
-        return packDatum<std::string,Datum_Type::D_Symbol>(s);
+        return make_datum<std::string,Datum_Type::D_Symbol>(s);
     }
 }

@@ -266,6 +266,8 @@ namespace Reader
         {
             std::string token = "";
             int character = charstream.peek();
+            if(character!=EOF)
+                (void)charstream.get();
             while (character != EOF && !Lexer::CharSets::is_delimiter(character))
             {
                 token += static_cast<char>(character);
@@ -278,8 +280,12 @@ namespace Reader
         {
             std::vector<Datum> datum_list;
             skip_trivia(charstream);
-            int character = charstream.peek();
             std::string token;
+
+            int character = charstream.peek();
+            if(character!=EOF)
+                (void)charstream.get();
+
             while (character != EOF)
             {
                 if (character == '.') // 判断是否是dot,不是则按正常逻辑处理
@@ -302,12 +308,14 @@ namespace Reader
                     }
                     continue;
                 }
+
                 if (character == ')') // 处理并非dotted list的结束情况,最后一个点对的第二个元素要是空表
                 {
                     datum_list.push_back(Datum(std::make_shared<NilDatum>())); // 末尾加空列表
                     (void)charstream.get();
                     break;
                 }
+
                 datum_list.push_back(read_datum(charstream)); // 可能抛出错误，有错误直接返回上一级处理.
                 skip_trivia(charstream);
                 character = charstream.peek();
@@ -316,13 +324,56 @@ namespace Reader
             if (character == EOF)
                 throw SchemeException::Reading_Error("Undefined format for a list:Existing a mismatched '('", SchemeException::Position::Reader);
 
-            for (size_t index = datum_list.size() - 2; index >= 0; index--)
-                datum_list[index] = packDatum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({datum_list[index], datum_list[index + 1]});
+            for (size_t index = datum_list.size() - 2; index >= 0; index--)//嵌套
+                datum_list[index] = make_pairDatum(datum_list[index], datum_list[index + 1]);
             return datum_list[0];
         }
 
         Datum read_stringDatum(CharStream &charstream)
         {
+            int character = charstream.peek();
+            std::string s = "";
+            if (character != EOF)
+                (void)charstream.get();
+
+            while (character != EOF)
+            {
+                if (character == '\\')
+                {
+                    character = charstream.get();
+                    switch (character)
+                    {
+                    case EOF:
+                        throw SchemeException::Reading_Error("EOF after \\", SchemeException::Position::Reader);
+                    case 'n':
+                        s += "\n";
+                        break;
+                    case 't':
+                        s += "\t";
+                        break;
+                    case '\\':
+                        s += "\\";
+                        break;
+                    case '\"':
+                        s += "\"";
+                        break;
+
+                    default:
+                        throw SchemeException::Reading_Error("Inlegal input", SchemeException::Position::Reader);
+                    }
+                    character = charstream.get();
+                }
+                else if (character == '\"')
+                    break;
+                else
+                {
+                    s += static_cast<char>(character);
+                    character = charstream.get();
+                }
+            }
+            if (character == EOF)
+                throw SchemeException::Reading_Error("Unclosed string", SchemeException::Position::Reader);
+            return make_datum<std::string, Datum_Type::D_String>(s);
         }
 
         Datum read_hash(CharStream &charstream) // 处理#以及其后跟着的字符，为方便处理,输入流停留在#上
@@ -334,25 +385,29 @@ namespace Reader
             {
             case 't':
             case 'f':
-                return token.size()==2
-                ?(packDatum<bool,Datum_Type::D_Boolean>(token[1]=='t'))
-                :throw SchemeException::Reading_Error("Undefined format for #"+token[1], SchemeException::Position::Reader);
+                return token.size() == 2
+                           ? (make_datum<bool, Datum_Type::D_Boolean>(token[1] == 't'))
+                           : throw SchemeException::Reading_Error("Undefined format for #" + token[1], SchemeException::Position::Reader);
             case '\\':
-                break;
+                if (token.size() == 2)
+                    throw SchemeException::Reading_Error("Lacking character after #\\", SchemeException::Position::Reader);
+                if (token.size() >= 4)
+                    throw SchemeException::Reading_Error("More than one character after #\\", SchemeException::Position::Reader);
+                return make_datum<char, Datum_Type::D_Character>(token[2]);
             default:
                 std::optional<std::variant<int, std::pair<int, int>>>
                     number = Lexer::validNumber(token);
                 if (number.has_value())
                     return std::get_if<int>(&number.value()) == nullptr
-                               ? packDatum<std::pair<int, int>, Datum_Type::D_Rational>(std::get<std::pair<int, int>>(number.value()))
-                               : packDatum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
+                               ? make_rationalDatum(std::get<std::pair<int, int>>(number.value()))
+                               : make_datum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
             }
             throw SchemeException::Reading_Error("Undefined format for #", SchemeException::Position::Reader);
         }
 
-        Datum read_quote(CharStream &charstream) // 完成'的缩写展开
+        Datum read_quote(CharStream &charstream) // '的缩写展开
         {
-            return packDatum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({make_symbolDatum("quote"), read_datum(charstream)});
+            return make_pairDatum(make_symbolDatum("quote"), read_datum(charstream));
         }
     }
 
@@ -376,8 +431,6 @@ namespace Reader
         case '\'':
             (void)charstream.get();
             return read_quote(charstream);
-        case ')':
-            throw SchemeException::Reading_Error("Existing a mismatched ')'", SchemeException::Position::Reader);
         default:
             std::string token = read_token(charstream);
             std::optional<std::variant<int, std::pair<int, int>>>
@@ -385,8 +438,8 @@ namespace Reader
             // 整数或有理数
             if (number.has_value())
                 return std::get_if<int>(&number.value()) == nullptr
-                           ? packDatum<std::pair<int, int>, Datum_Type::D_Rational>(std::get<std::pair<int, int>>(number.value()))
-                           : packDatum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
+                           ? make_rationalDatum(std::get<std::pair<int, int>>(number.value()))
+                           : make_datum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
             // 符号
             if (Lexer::validSymbol(token))
                 return make_symbolDatum(token);
