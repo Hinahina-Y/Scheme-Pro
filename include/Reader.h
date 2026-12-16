@@ -64,7 +64,6 @@ namespace Reader
         std::istream &in_;
         int line_ = 1;
     };
-    void consume_line(CharStream &stream);
     Datum read_datum(CharStream &stream);
 
 }

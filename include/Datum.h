@@ -91,7 +91,10 @@ namespace Datum_Utility
     };
 
     template<typename T,Datum_Type D>
-    Datum make_datum(T val);//根据val打包一个datum
+    Datum make_datum(T val)//根据val打包一个datum
+    {
+        return Datum(std::make_shared<DatumTemplate<T,D>>(val));
+    }
 
     Datum make_pairDatum(Datum ,Datum );
     Datum make_rationalDatum(std::pair<int,int>);
