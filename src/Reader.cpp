@@ -49,6 +49,7 @@ namespace Lexer
             }
             else if (radix <= 10 && radix >= 2)
                 return (ch - '0' < radix && ch - '0' >= 0) ? (ch - '0') : -1;
+            return -1;
         }
 
         int64_t numberGet(size_t radix, std::string s) // 返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
@@ -141,20 +142,17 @@ namespace Lexer
 
     bool CharSets::is_peculiar_identifier(char ch)
     {
-        // TODO Reader: Which single special characters are identifiers?
         return ch == '+' || ch == '-';
     }
 
     bool CharSets::is_delimiter(char ch)
     {
-        // TODO Reader: Which whitespace and punctuation characters delimit tokens?
         return is_whitespace(ch) || ch == '(' || ch == ')' ||
                ch == '"' || ch == ';' || ch == '\'';
     }
 
     bool digit_check(size_t radix, char ch)
     {
-        // TODO Reader: How should a digit be checked against the selected radix?
         switch (radix)
         {
         case 2:
@@ -173,7 +171,6 @@ namespace Lexer
     std::optional<std::variant<int, std::pair<int, int>>>
     validNumber(const std::string &token)
     {
-        // TODO Reader: How should integers and exact rational numbers be distinguished?
         if (token.empty())
             return std::nullopt;
 
@@ -295,8 +292,10 @@ namespace Reader
                     {
                         if (datum_list.empty()) // 点前为空
                             throw SchemeException::Reading_Error("Undefined format for a dotted list.", SchemeException::Position::Reader);
+
                         skip_trivia(charstream);
                         datum_list.push_back(read_datum(charstream));
+                        
                         skip_trivia(charstream);
                         character = charstream.peek();
                         if (character != ')')
@@ -390,6 +389,7 @@ namespace Reader
             {
                 (void)charstream.get();
                 int character = charstream.peek();
+
                 if (character == EOF)
                     throw SchemeException::Reading_Error("EOF after #\\", SchemeException::Position::Reader);
                 if (Lexer::CharSets::is_whitespace(character))
@@ -405,6 +405,7 @@ namespace Reader
             std::string token = "#" + read_token(charstream);
             if (token.size() < 2)
                 throw SchemeException::Reading_Error("Undefined format for #", SchemeException::Position::Reader);
+
             switch (token[1])
             {
             case 't':
@@ -434,11 +435,12 @@ namespace Reader
 
     Datum read_datum(CharStream &charstream)
     {
-        // TODO Reader: How should atoms, lists, comments, and abbreviations be read?
         skip_trivia(charstream);
+
         int character = charstream.peek();
         if (character == EOF)
-            throw SchemeException::Reading_Error("No vaild token in the remaining charstream.", SchemeException::Position::Reader); // 故障处理在主函数里处理
+            throw SchemeException::Reading_Error("No vaild token in the remaining charstream.", SchemeException::Position::Reader); // 故障在主函数里处理
+
         switch (character)
         {
         case '(':
