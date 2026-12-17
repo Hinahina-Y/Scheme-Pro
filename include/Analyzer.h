@@ -9,9 +9,22 @@
 
 namespace AST
 {
+
+    enum class ASTNode_Type
+    {
+        A_Literal,
+        A_Variable,
+        A_Call,
+        A_If,
+        A_Begin,
+        A_Define,
+        A_Set,
+        A_Lambda,
+    };
     class ASTNodeBase
     {
     public:
+        ASTNode_Type type;
         virtual ~ASTNodeBase() = default;
         virtual Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const = 0;
     };
@@ -42,6 +55,63 @@ namespace AST
         std::pair<int, int> address; // 存储depth,index
     public:
         VariableNode(std::pair<int, int> variant_address) : address(variant_address) {};
+    };
+
+    class CallNode : public ASTNodeBase // 负责执行过程的语法node
+    {
+    private:
+        ASTNode function;               // 函数体/过程
+        std::vector<ASTNode> arguments; // 参数
+    public:
+        CallNode(ASTNode call_function, const std::vector<ASTNode> &call_arguments) : function(call_function), arguments(call_arguments) {};
+    };
+
+    class IfNode : public ASTNodeBase
+    {
+    private:
+        ASTNode test;
+        ASTNode consequent;
+        std::optional<ASTNode> alternative;
+
+    public:
+        IfNode(ASTNode if_test, ASTNode if_consequent, ASTNode if_alternative) : test(if_test), consequent(if_consequent), alternative(if_alternative) {};
+        IfNode(ASTNode if_test, ASTNode if_consequent) : test(if_test), consequent(if_consequent), alternative(std::nullopt) {};
+    };
+
+    class BeginNode : public ASTNodeBase
+    {
+    private:
+        std::vector<ASTNode> expressions; // 表达式
+    public:
+        BeginNode(const std::vector<ASTNode> &begin_expressions) : expressions(begin_expressions) {};
+    };
+
+    class DefineNode : public ASTNodeBase
+    {
+    private:
+        std::string name;
+        ASTNode value;
+
+    public:
+        DefineNode(const std::string &define_name, ASTNode define_value) : name(define_name), value(define_value) {};
+    };
+    class SetNode : public ASTNodeBase
+    {
+    private:
+        std::string name;
+        ASTNode value;
+
+    public:
+        SetNode(const std::string &set_name, ASTNode set_value) : name(set_name), value(set_value) {};
+    };
+
+    class LambdaNode : public ASTNodeBase
+    {
+    private:
+        std::vector<ASTNode> parameters; // 形参
+        ASTNode body;                    // 单过程或多过程，可以完全等效于begin
+    public:
+        LambdaNode(const std::vector<ASTNode> &lambda_parameters, ASTNode lambda_body) : parameters(lambda_parameters), body(lambda_body) {};
     };
 }
 
