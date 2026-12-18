@@ -73,15 +73,11 @@ namespace Frame {
         root->introduced_aliases.insert_or_assign(introduced, original);
     }
 
-    Env::Env(std::shared_ptr<Env>)
-    {
-        // TODO Evaluation: initialize a runtime frame and its enclosing environment.
-        throw std::logic_error("Runtime environment is not implemented");
-    }
+    Env::Env(std::shared_ptr<Env> env_parent):parent{env_parent},local_vars{},introduced_aliases{} {};
 
     Datum_Utility::Datum Env::get(int depth, int index) const
     {
-        const Env *setting_env=this;
+        std::shared_ptr<Env> setting_env=std::make_shared<Env>(this);
         while(depth>0&&setting_env)
         {
             setting_env=setting_env->parent;
@@ -94,7 +90,7 @@ namespace Frame {
 
     void Env::set(int depth, int index, Datum_Utility::Datum datum)
     {
-        Env *setting_env=this;
+        std::shared_ptr<Env> setting_env=std::make_shared<Env>(this);
         while(depth>0&&setting_env)
         {
             setting_env=setting_env->parent;

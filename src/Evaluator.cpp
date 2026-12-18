@@ -1,4 +1,5 @@
 #include "Evaluator.h"
+#include "Primitive.h"
 #include "Analyzer.h"
 #include "Exception.h"
 
@@ -39,6 +40,7 @@ namespace Evaluator
         std::string name, std::function<Datum(const std::vector<Datum> &)> function)
         : ProcedureDatum(Datum_Type::D_Primitive), name(std::move(name)),
           function(std::move(function)) {}
+
     EvalResult PrimitiveProcedure::apply(const std::vector<Datum> &, Env &) const
     {
         // TODO Evaluation: validate arguments and invoke the primitive.
@@ -70,46 +72,79 @@ namespace Evaluator
         evaluation_not_implemented();
     }
 
-    std::shared_ptr<Env> make_global_environment(CompileEnv &)
+    std::shared_ptr<Env> make_global_environment(CompileEnv &compile_environment)
     {
         // TODO Evaluation: install primitive names and values in matching slots.
-        evaluation_not_implemented();
+       Env global_environment;
     }
 }
 // Temporary implementation before subtask3
 namespace AST
 {
     using namespace Evaluator;
-    EvalResult LiteralNode::eval(Frame::Env &env, bool) const
+
+    EvalResult LiteralNode::eval(Frame::Env &environment, bool) const
     {
         return EvalResult(datum);
     }
 
-    EvalResult VariableNode::eval(Frame::Env &env, bool) const
+    EvalResult VariableNode::eval(Frame::Env &environment, bool) const
     {
-        return EvalResult(env.get(address.first, address.second));
+        return EvalResult(environment.get(address.first, address.second));
     }
-    Evaluator::EvalResult CallNode::eval(Frame::Env &env, bool tail_position) const
+
+    EvalResult CallNode::eval(Frame::Env &environment, bool tail_position) const
     {
-        auto result = function->eval(env, tail_position);
+        auto result = function->eval(environment, tail_position);
         Datum result_datum = std::get<Datum>(result.result);
         if (result_datum.getType() == Datum_Type::D_Primitive || result_datum.getType() == Datum_Type::D_Closure) // 内建过程或闭包
         {
             std::vector<Datum> argument_datums;
             for (const auto &argument : arguments)
-                argument_datums.push_back((argument->eval(env, tail_position)).get_result());
+                argument_datums.push_back((argument->eval(environment, tail_position)).get_result());
+
             if (result_datum.getType() == Datum_Type::D_Primitive)
-                return std::static_pointer_cast<PrimitiveProcedure>(result_datum.base)->apply(argument_datums, env);
-            return std::static_pointer_cast<ClosureProcedure>(result_datum.base)->apply(argument_datums, env);
+                return std::static_pointer_cast<PrimitiveProcedure>(result_datum.base)->apply(argument_datums, environment);
+            //调用lambda过程
+            Frame::Env local_environment(std::make_shared<Frame::Env>(environment));
+            return std::static_pointer_cast<ClosureProcedure>(result_datum.base)->apply(argument_datums, local_environment);
         }
         // 并非函数过程
         std::ostringstream oss;
         result_datum->write(oss);
         throw SchemeException::Unexpected_Type(oss.str() + " is not a procedure");
     }
-    Evaluator::EvalResult IfNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
-    Evaluator::EvalResult BeginNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
-    Evaluator::EvalResult DefineNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
-    Evaluator::EvalResult SetNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
-    Evaluator::EvalResult LambdaNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
+
+    EvalResult IfNode::eval(Frame::Env &environment, bool tail_position) const 
+    { 
+        if(test->eval(environment,tail_position).get_result())
+            return consequent->eval(environment,tail_position);
+        if(alternative.has_value())
+        return (*alternative)->eval(environment,tail_position);
+        return EvalResult(Datum(std::make_shared<VoidDatum>(VoidDatum())));
+    }
+
+    Evaluator::EvalResult BeginNode::eval(Frame::Env &environment, bool tail_position) const 
+    { 
+        for(size_t index=0;index+1<expressions.size();index++)
+            (void)expressions[index]->eval(environment,tail_position);//只取副作用
+        return expressions[expressions.size()-1]->eval(environment,tail_position);
+    }
+
+    Evaluator::EvalResult DefineNode::eval(Frame::Env &environment, bool tail_position) const 
+    { 
+        environment.add(value->eval(environment,tail_position).get_result());
+    }
+
+    Evaluator::EvalResult SetNode::eval(Frame::Env &environment, bool tail_position) const 
+    { 
+        auto [depth,index]=address;
+        environment.set(depth,index,value->eval(environment,tail_position).get_result());
+    }
+
+    Evaluator::EvalResult LambdaNode::eval(Frame::Env &environment, bool tail_position) const 
+    { 
+        return EvalResult(Datum(std::make_shared<ClosureProcedure>(parameters,rest_parameter,body,environment)));//返回闭包
+
+    }
 }
