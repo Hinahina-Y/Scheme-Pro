@@ -1,245 +1,321 @@
 #include "Analyzer.h"
 #include "Exception.h"
 
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
-using Datum = Datum_Utility::Datum;
-using Datum_Type = Datum_Utility::Datum_Type;
 namespace AST
 {
-
-    ASTNode make_literalNode(Datum literal_datum)
-    {
-        return ASTNode(std::make_shared<LiteralNode>(literal_datum));
-    }
-
-    ASTNode make_variableNode(std::pair<int, int> variant_address)
-    {
-        return ASTNode(std::make_shared<VariableNode>(variant_address));
-    }
-
-    ASTNode make_ifNode(Datum if_test, Datum if_consequent, Datum if_alternative, Frame::CompileEnv &environment)
-    {
-        return ASTNode(std::make_shared<IfNode>(Analyzer::analyze(if_test, environment),
-                                                Analyzer::analyze(if_consequent, environment),
-                                                Analyzer::analyze(if_alternative, environment)));
-    }
-    ASTNode make_ifNode(Datum if_test, Datum if_consequent, Frame::CompileEnv &environment)
-    {
-        return ASTNode(std::make_shared<IfNode>(Analyzer::analyze(if_test, environment),
-                                                Analyzer::analyze(if_consequent, environment)));
-    }
-
-    std::vector<ASTNode> expression_produce(const std::vector<Datum> &expression_datums, Frame::CompileEnv &environment)
-    {
-        std::vector<ASTNode> expressions;
-        for (const auto &datum : expression_datums)
-        {
-            if (datum.getType() != Datum_Type::D_NIL)
-                expressions.push_back(Analyzer::analyze(datum, environment));
-        }
-        return expressions;
-    }
-
-    std::vector<ASTNode> expression_produce(Datum datum, Frame::CompileEnv &environment)
-    {
-        return expression_produce(Datum_Utility::divide_list(datum), environment);
-    }
-
-    ASTNode make_beginNode(const std::vector<Datum> &expression_datums, Frame::CompileEnv &environment)
-    {
-        return ASTNode(std::make_shared<BeginNode>(expression_produce(expression_datums, environment)));
-    }
-
-    ASTNode make_defineNode(std::pair<int, int> define_address, ASTNode define_value)
-    {
-        return ASTNode(std::make_shared<DefineNode>(define_address, define_value));
-    }
-
-    ASTNode make_setNode(std::pair<int, int> set_address, ASTNode set_value)
-    {
-        return ASTNode(std::make_shared<SetNode>(set_address, set_value));
-    }
-
-    ASTNode make_lambdaNode(const std::vector<std::string> &lambda_parameters,
-                            std::optional<std::string> lambda_rest_parameter,
-                            const std::vector<ASTNode> &lambda_body)
-    {
-        return ASTNode(std::make_shared<LambdaNode>(lambda_parameters, lambda_rest_parameter, lambda_body));
-    }
-
     ASTNode::ASTNode(ASTNodeBase *value) : root(value) {}
     ASTNode::ASTNode(std::shared_ptr<ASTNodeBase> value) : root(std::move(value)) {}
     ASTNodeBase *ASTNode::operator->() const { return root.get(); }
     ASTNodeBase &ASTNode::operator*() const { return *root; }
     ASTNodeBase *ASTNode::get() const { return root.get(); }
-
 }
 
 namespace Analyzer
 {
+    using Datum = Datum_Utility::Datum;
+    using Datum_Type = Datum_Utility::Datum_Type;
 
-    int find_keyWord(const std::string &name) // 找到keyword,返回其在我们设定数组中的下标
+    namespace
     {
-        std::string keywords[] = {"quote", "if", "begin", "define", "set!", "lambda"};
-        for (size_t i = 0; i < 6; i++)
-            if (keywords[i] == name)
-                return i;
-        return -1;
-    }
-
-    AST::ASTNode analyze_keyWord(int key_index, Datum datum, Frame::CompileEnv &environment) // 处理关键字，如果语法错误抛出错误，是关键字返回true，不是返回false
-    {
-        Frame::CompileEnv local_enviorment(&environment, {});
-        switch (key_index)
+        struct Formals
         {
-        case 0: // quote
-            return AST::make_literalNode(datum);
-        case 1: // if
+            std::vector<std::string> parameters;
+            std::optional<std::string> rest_parameter;
+        };
+
+        [[noreturn]] void analyzer_error(const std::string &message)
         {
-            if (datum.getType() != Datum_Type::D_Pair)
-                throw SchemeException::Incorrect_Form("Lacking argument for if", SchemeException::Position::Analyzer);
-
-            auto datum_pair = Datum_Utility::Get_Pair(datum);
-
-            datum = datum_pair.first; // test
-            if (datum_pair.second.getType() == Datum_Type::D_NIL)
-                throw SchemeException::Incorrect_Form("Lacking argument for if", SchemeException::Position::Analyzer);
-
-            if (datum_pair.second.getType() != Datum_Type::D_Pair)
-                return AST::make_ifNode(datum, datum_pair.second, local_enviorment);
-
-            datum_pair = Datum_Utility::Get_Pair(datum_pair.second);
-
-            if (datum_pair.second.getType() == Datum_Type::D_NIL)
-                return AST::make_ifNode(datum, datum_pair.first, local_enviorment);
-
-            return AST::make_ifNode(datum, datum_pair.first, datum_pair.second, local_enviorment);
+            throw SchemeException::Incorrect_Form(message, SchemeException::Position::Analyzer);
         }
-        case 2: // begin
-            return AST::make_beginNode(Datum_Utility::divide_list(datum), local_enviorment);
-        case 3: // define
+
+        int find_keyword(const std::string &name)
         {
-            if (!environment.is_global()) // 并非顶层环境
-                throw SchemeException::Incorrect_Form("Not in global enviorment for define");
-            std::string name;
-            if (datum.getType() != Datum_Type::D_Pair)
-                throw SchemeException::Incorrect_Form("Lacking expression for define");
-            auto datum_pair = Datum_Utility::Get_Pair(datum);
-            if (datum_pair.first.getType() == Datum_Type::D_Pair) // lambda简写,展开简写处理
+            static const std::string keywords[] = {"quote", "if", "begin", "define", "set!", "lambda"};
+            for (int i = 0; i < 6; ++i)
+                if (keywords[i] == name)
+                    return i;
+            return -1;
+        }
+
+        // 把 proper list 拆成元素；末尾不是 NIL 就报错。
+        std::vector<Datum> proper_list_elements(const Datum &list)
+        {
+            std::vector<Datum> elements;
+            Datum current = list;
+            while (current.getType() == Datum_Type::D_Pair)
             {
-                datum = datum_pair.first; // 得到名字+参数表
-                datum_pair.second = Datum_Utility::make_lambdaExpression(Datum_Utility::Get_Pair(datum).second, datum_pair.second);
-                datum_pair.first = Datum_Utility::Get_Pair(datum).first;
+                auto [car, cdr] = Datum_Utility::Get_Pair(current);
+                elements.push_back(car);
+                current = cdr;
             }
-            if (datum_pair.first.getType() == Datum_Type::D_Symbol) // 定义符号
+            if (current.getType() != Datum_Type::D_NIL)
+                analyzer_error("Improper list in expression");
+            return elements;
+        }
+
+        Datum make_proper_list(const std::vector<Datum> &elements)
+        {
+            Datum result = Datum_Utility::NilAccessor::nil_datum();
+            for (auto it = elements.rbegin(); it != elements.rend(); ++it)
+                result = Datum_Utility::make_pairDatum(*it, result);
+            return result;
+        }
+
+        // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。
+        Formals parse_formals(const Datum &formals)
+        {
+            Formals result;
+
+            if (formals.getType() == Datum_Type::D_NIL)
+                return result;
+
+            if (formals.getType() == Datum_Type::D_Symbol)
             {
-                name = Datum_Utility::Get_Symbol(datum_pair.first);
-                if (environment.resolve(name) != std::pair<int, int>(-1, -1))
+                result.rest_parameter = Datum_Utility::Get_Symbol(formals);
+                return result;
+            }
+
+            if (formals.getType() != Datum_Type::D_Pair)
+                analyzer_error("Illegal lambda formals");
+
+            Datum current = formals;
+            while (current.getType() == Datum_Type::D_Pair)
+            {
+                auto [car, cdr] = Datum_Utility::Get_Pair(current);
+                if (car.getType() != Datum_Type::D_Symbol)
+                    analyzer_error("Lambda parameter must be a symbol");
+                result.parameters.push_back(Datum_Utility::Get_Symbol(car));
+                current = cdr;
+            }
+
+            if (current.getType() == Datum_Type::D_Symbol)
+                result.rest_parameter = Datum_Utility::Get_Symbol(current);
+            else if (current.getType() != Datum_Type::D_NIL)
+                analyzer_error("Illegal dotted tail in lambda formals");
+
+            std::unordered_set<std::string> seen;
+            for (const auto &parameter : result.parameters)
+                if (!seen.insert(parameter).second)
+                    throw SchemeException::Double_Definition("Duplicate lambda parameter",SchemeException::Position::Analyzer);
+            if (result.rest_parameter && !seen.insert(*result.rest_parameter).second)
+                throw SchemeException::Double_Definition("Duplicate lambda rest parameter",SchemeException::Position::Analyzer);
+
+            return result;
+        }
+
+        AST::ASTNode analyze_impl(const Datum &datum, Frame::CompileEnv &environment, bool top_level);
+
+        AST::ASTNode analyze_lambda(const Datum &formals,
+                                    const std::vector<Datum> &body_datums,
+                                    Frame::CompileEnv &environment)
+        {
+            if (body_datums.empty())
+                analyzer_error("Lambda body must not be empty");
+
+            const Formals formals_info = parse_formals(formals);//获得参数名，验证是否符合规则
+
+            Frame::CompileEnv child_environment(&environment, {});
+            for (const auto &parameter : formals_info.parameters)
+                child_environment.add(parameter);
+            if (formals_info.rest_parameter)
+                child_environment.add(*formals_info.rest_parameter);
+
+            std::vector<AST::ASTNode> body;
+            body.reserve(body_datums.size());
+            for (const auto &expression : body_datums)
+                body.push_back(analyze_impl(expression, child_environment, false));
+
+            return AST::ASTNode(std::make_shared<AST::LambdaNode>(
+                formals_info.parameters, formals_info.rest_parameter, body));
+        }
+
+        AST::ASTNode analyze_special_form(int keyword,
+                                          const std::vector<Datum> &args,
+                                          Frame::CompileEnv &environment,
+                                          bool top_level)
+        {
+            switch (keyword)
+            {
+            case 0: // (quote datum)
+            {
+                if (args.size() != 1)
+                    analyzer_error("quote expects exactly one datum");
+                return AST::ASTNode(std::make_shared<AST::LiteralNode>(args[0]));
+            }
+            case 1: // (if test consequent [alternative])
+            {
+                if (args.size() != 2 && args.size() != 3)
+                    analyzer_error("if expects two or three arguments");
+
+                AST::ASTNode test = analyze_impl(args[0], environment, false);
+                AST::ASTNode consequent = analyze_impl(args[1], environment, false);
+                if (args.size() == 2)
+                    return AST::ASTNode(std::make_shared<AST::IfNode>(test, consequent));
+
+                AST::ASTNode alternative = analyze_impl(args[2], environment, false);
+                return AST::ASTNode(std::make_shared<AST::IfNode>(test, consequent, alternative));
+            }
+            case 2: // (begin expression ...)
+            {
+                if (args.empty())
+                    analyzer_error("begin expects at least one expression");
+
+                std::vector<AST::ASTNode> expressions;
+                expressions.reserve(args.size());
+                for (const auto &expression : args)
+                    expressions.push_back(analyze_impl(expression, environment, top_level));
+
+                return AST::ASTNode(std::make_shared<AST::BeginNode>(expressions));
+            }
+            case 3: // (define name value) / (define (name formals...) body...)
+            {
+                if (!top_level || !environment.is_global())
+                    analyzer_error("define is only allowed at top level");
+
+                if (args.empty())
+                    analyzer_error("define expects a target");
+
+                const Datum &target = args[0];
+                std::string name;
+                Datum initializer = Datum_Utility::NilAccessor::nil_datum();
+
+                if (target.getType() == Datum_Type::D_Pair)
+                {
+                    // 函数简写
+                    auto [target_head, target_tail] = Datum_Utility::Get_Pair(target);
+                    if (target_head.getType() != Datum_Type::D_Symbol)
+                        analyzer_error("Illegal function name in define");
+                    if (args.size() < 2)
+                        analyzer_error("define function expects at least one body expression");
+
+                    name = Datum_Utility::Get_Symbol(target_head);
+                    std::vector<Datum> body_datums(args.begin() + 1, args.end());
+                    initializer = Datum_Utility::make_lambdaExpression(
+                        target_tail, make_proper_list(body_datums));
+                }
+                else
+                {
+                    if (target.getType() != Datum_Type::D_Symbol)
+                        analyzer_error("Illegal name in define");
+                    if (args.size() != 2)
+                        analyzer_error("define expects exactly one initializer");
+                    name = Datum_Utility::Get_Symbol(target);
+                    initializer = args[1];
+                }
+
+                if (environment.resolve(name) != std::pair<int, int>{-1, -1})
                     throw SchemeException::Double_Definition("Double definition for define");
-                AST::ASTNode value = analyze(datum_pair.second, local_enviorment);
-                // 分析成功，则加入顶层环境
-                return AST::make_setNode(environment.add(name), value);
+
+                // 先预留名字，使初始化表达式里的递归引用可以解析。
+                const std::pair<int, int> address = environment.add(name);
+                AST::ASTNode value = [&]() {
+                    try
+                    {
+                        return analyze_impl(initializer, environment, false);
+                    }
+                    catch (...)
+                    {
+                        environment.remove_last();
+                        throw;
+                    }
+                }();
+
+                return AST::ASTNode(std::make_shared<AST::DefineNode>(address, value));
             }
-            else // 非符号
-                throw SchemeException::Incorrect_Form("Illegal name for define");
-        }
-        case 4: // set!
-        {
-            std::string name;
-            if (datum.getType() != Datum_Type::D_Pair)
-                throw SchemeException::Incorrect_Form("Lacking expression for set");
-
-            auto datum_pair = Datum_Utility::Get_Pair(datum);
-            if (datum_pair.first.getType() != Datum_Type::D_Symbol)
-                throw SchemeException::Incorrect_Form("Illegal name for set");
-            name = Datum_Utility::Get_Symbol(datum_pair.first);
-            if (environment.resolve(name) == std::pair<int, int>(-1, -1))
-                throw SchemeException::Incorrect_Form("Undefined variant for set");
-            return AST::make_setNode(environment.resolve(name), analyze(datum_pair.second, local_enviorment));
-        }
-        case 5: // lambda
-        {
-            if (datum.getType() != Datum_Type::D_Pair)
-                throw SchemeException::Incorrect_Form("Illegal form for lambda");
-
-            std::vector<std::string> paraments;
-            auto datum_pair = Datum_Utility::Get_Pair(datum);
-            if (datum_pair.first.getType() == Datum_Type::D_NIL) // 无参数
-                return AST::make_lambdaNode({}, std::nullopt, AST::expression_produce(datum_pair.second, local_enviorment));
-            if (datum_pair.first.getType() == Datum_Type::D_Pair)
+            case 4: // (set! name expression)
             {
-                auto all_paraments = Datum_Utility::divide_list(datum_pair.first);
-                for (size_t i = 0; i + 1 < paraments.size(); i++) // 检查除了最后一个外的其他变量
-                {
-                    if (all_paraments[i].getType() != Datum_Type::D_Symbol)
-                        throw SchemeException::Incorrect_Form("Illegal form for lambda");
-                    paraments.push_back(Datum_Utility::Get_Symbol(all_paraments[i]));
-                    local_enviorment.add(paraments[paraments.size() - 1]);
-                }
-                if (all_paraments[all_paraments.size() - 1].getType() == Datum_Type::D_NIL) // 定量参数
-                    return AST::make_lambdaNode(paraments, std::nullopt, AST::expression_produce(datum_pair.second, local_enviorment));
-                else if (all_paraments[all_paraments.size() - 1].getType() == Datum_Type::D_Symbol &&
-                         Datum_Utility::Get_Symbol(all_paraments[all_paraments.size() - 1]) == "rest") // rest
-                {
-                    local_enviorment.add("rest");
-                    return AST::make_lambdaNode(paraments, "rest", AST::expression_produce(datum_pair.second, local_enviorment));
-                }
-                        }
-            else if (datum_pair.first.getType() == Datum_Type::D_Symbol)
-            {
-                if (Datum_Utility::Get_Symbol(datum_pair.first) != "args")
-                    throw SchemeException::Incorrect_Form("Illegal form for 'lambda'");
-                local_enviorment.add("args");
-                return AST::make_lambdaNode({}, "args", AST::expression_produce(datum_pair.second, local_enviorment));
+                if (args.size() != 2)
+                    analyzer_error("set! expects a name and a value");
+                if (args[0].getType() != Datum_Type::D_Symbol)
+                    analyzer_error("Illegal name in set!");
+
+                const std::string name = Datum_Utility::Get_Symbol(args[0]);
+                const std::pair<int, int> address = environment.resolve(name);
+                if (address == std::pair<int, int>{-1, -1})
+                    analyzer_error("Undefined variable in set!");
+
+                AST::ASTNode value = analyze_impl(args[1], environment, false);
+                return AST::ASTNode(std::make_shared<AST::SetNode>(address, value));
             }
-            // 错误情况
-            throw SchemeException::Incorrect_Form("Illegal form for 'lambda'");
-        }
+            case 5: // (lambda formals body ...)
+            {
+                if (args.size() < 2)
+                    analyzer_error("lambda expects formals and at least one body expression");
 
-        default:
-            throw SchemeException::Fatal_Error("analyze keyWord has an unknown error");
+                std::vector<Datum> body_datums(args.begin() + 1, args.end());
+                return analyze_lambda(args[0], body_datums, environment);
+            }
+            default:
+                throw SchemeException::Fatal_Error("Unknown special form",SchemeException::Position::Analyzer);
+            }
+        }
+        //单独分出impl,主要是为了处理是否是顶层语句,处理在顶层if或lambda里define的错误情形
+        AST::ASTNode analyze_impl(const Datum &datum, Frame::CompileEnv &environment, bool top_level)
+        {
+            switch (datum.getType())
+            {
+            case Datum_Type::D_Boolean:
+            case Datum_Type::D_Character:
+            case Datum_Type::D_Integer:
+            case Datum_Type::D_Rational:
+            case Datum_Type::D_String:
+                return AST::ASTNode(std::make_shared<AST::LiteralNode>(datum));
+
+            case Datum_Type::D_NIL:
+                analyzer_error("The empty list is not a valid expression");
+
+            case Datum_Type::D_Symbol:
+            {
+                const std::string name = Datum_Utility::Get_Symbol(datum);
+                const std::pair<int, int> address = environment.resolve(name);
+                if (address == std::pair<int, int>{-1, -1})
+                    analyzer_error("Undefined variable: " + name);
+                return AST::ASTNode(std::make_shared<AST::VariableNode>(address));
+            }
+
+            case Datum_Type::D_Pair:
+            {
+                auto [head, tail] = Datum_Utility::Get_Pair(datum);
+
+                // 只有列表头部是核心关键字时才是特殊形式。
+                if (head.getType() == Datum_Type::D_Symbol)
+                {
+                    const std::string name = Datum_Utility::Get_Symbol(head);
+                    const int keyword = find_keyword(name);
+                    if (keyword != -1)
+                    {
+                        std::vector<Datum> args = proper_list_elements(tail);
+                        return analyze_special_form(keyword, args, environment, top_level);
+                    }
+                }
+
+                // 其余 proper list 都是调用表达式.先分析head对应的表达式，结果作为function
+                std::vector<Datum> items = proper_list_elements(datum);
+                AST::ASTNode function = analyze_impl(items[0], environment, false);
+
+                std::vector<AST::ASTNode> arguments;
+                arguments.reserve(items.size() - 1);
+                for (std::size_t i = 1; i < items.size(); ++i)
+                    arguments.push_back(analyze_impl(items[i], environment, false));
+
+                return AST::ASTNode(std::make_shared<AST::CallNode>(function, arguments));
+            }
+
+            default:
+                analyzer_error("Expression type is not supported");
+            }
         }
     }
 
     AST::ASTNode analyze(const Datum &datum, Frame::CompileEnv &environment)
     {
-        // TODO Analyzer: design the AST and analyze the core language.
-        switch (datum.getType())
-        {
-        case Datum_Type::D_Boolean:
-        case Datum_Type::D_Character:
-        case Datum_Type::D_Integer:
-        case Datum_Type::D_Rational:
-        case Datum_Type::D_String:
-            return AST::make_literalNode(datum); // 字面量
-        case Datum_Type::D_NIL:
-            throw SchemeException::Incorrect_Form("Illegal for ()"); // 单独的空表需要拒绝
-        case Datum_Type::D_Symbol:
-        {
-            std::string name = Datum_Utility::Get_Symbol(datum);
-            std::pair<int, int> address = environment.resolve(name);
-            if (address == std::pair<int, int>(-1, -1))
-                throw SchemeException::Incorrect_Form("Undefined variant");
-            return AST::make_variableNode(address);
-        }
-        case Datum_Type::D_Pair:
-        {
-            auto datum_pair = Datum_Utility::Get_Pair(datum);
-            if (datum_pair.first.getType() != Datum_Type::D_Symbol)
-                throw SchemeException::Incorrect_Form("Unvalid expression", SchemeException::Position::Analyzer);
-
-            std::string name = Datum_Utility::Get_Symbol(datum_pair.first);
-            if (find_keyWord(name) != -1) // 是关键字
-                return analyze_keyWord(find_keyWord(name), datum_pair.second, environment);
-
-            std::pair<int, int> address = environment.resolve(name);
-            if (address == std::make_pair(-1, -1))
-                throw SchemeException::Incorrect_Form("Undefined operator", SchemeException::Position::Analyzer);
-        }
-
-        default:
-            break;
-        }
+        return analyze_impl(datum, environment, true);
     }
 }

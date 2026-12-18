@@ -114,16 +114,4 @@ namespace Datum_Utility
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
 
-    std::vector<Datum> divide_list(Datum datum) // 将list datum平展
-    {
-        std::vector<Datum> datums;
-        while (datum.getType() == Datum_Type::D_Pair)
-        {
-            auto datum_pair=Get_Pair(datum);
-            datums.push_back(datum_pair.first);
-            datum=datum_pair.second;
-        }
-        datums.push_back(datum);
-        return datums;
-    }
 }
