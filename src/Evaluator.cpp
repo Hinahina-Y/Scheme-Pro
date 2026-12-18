@@ -65,10 +65,7 @@ namespace Evaluator {
         evaluation_not_implemented();
     }
 }
-
-// Temporary stubs so that AST nodes are concrete and the Analyzer can be tested
-// before Subtask 3 (Evaluation) is implemented. Replace these with real eval
-// implementations when working on Evaluator.cpp.
+//Temporary implementation before subtask3
 namespace AST
 {
     Evaluator::EvalResult LiteralNode::eval(Frame::Env &, bool) const { evaluation_not_implemented(); }
