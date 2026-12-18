@@ -39,9 +39,9 @@ namespace Datum_Utility
         std::shared_ptr<DatumBase> base;
         Datum(DatumBase *);
         explicit Datum(std::shared_ptr<DatumBase>);
-        Datum* operator->();
-        Datum& operator*();
-        Datum* get();
+        DatumBase* operator->() const;
+        DatumBase& operator*() const;
+        DatumBase* get() const;
         [[nodiscard]]Datum_Type getType() const;
     };
     template<typename T,Datum_Type D>

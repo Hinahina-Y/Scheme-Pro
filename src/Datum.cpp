@@ -11,9 +11,9 @@ namespace Datum_Utility
 
     Datum::Datum(DatumBase *datum) : base(datum) {}
     Datum::Datum(std::shared_ptr<DatumBase> datum) : base(std::move(datum)) {}
-    Datum *Datum::operator->() { return this; }
-    Datum &Datum::operator*() { return *this; }
-    Datum *Datum::get() { return this; }
+    DatumBase *Datum::operator->() const { return base.get(); }
+    DatumBase &Datum::operator*() const { return *base; }
+    DatumBase *Datum::get() const { return base.get(); }
     Datum_Type Datum::getType() const { return base->getType(); }
     template <>
     void BooleanDatum::write(std::ostream &out) const
@@ -56,20 +56,20 @@ namespace Datum_Utility
     {
         out << "(";
         Datum current = Datum(new PairDatum(value));
-        while (current.base->getType() == Datum_Type::D_Pair)
+        while (current->getType() == Datum_Type::D_Pair)
         {
             auto listDatum = std::static_pointer_cast<PairDatum>(current.base);
-            listDatum->value.first.base->write(out);
+            listDatum->value.first->write(out);
             current = listDatum->value.second;
-            if (current.base->getType() == Datum_Type::D_Pair)
+            if (current->getType() == Datum_Type::D_Pair)
             {
                 out << " ";
             }
         }
-        if (current.base->getType() != Datum_Type::D_NIL)
+        if (current->getType() != Datum_Type::D_NIL)
         {
             out << " . ";
-            current.base->write(out);
+            current->write(out);
         }
         out << ")";
     }

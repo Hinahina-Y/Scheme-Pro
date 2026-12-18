@@ -60,11 +60,11 @@ namespace Analyzer
             return elements;
         }
 
-        Datum make_proper_list(const std::vector<Datum> &elements)
+        Datum make_proper_list(const std::vector<Datum> &proper_list)
         {
             Datum result = Datum_Utility::NilAccessor::nil_datum();
-            for (auto it = elements.rbegin(); it != elements.rend(); ++it)
-                result = Datum_Utility::make_pairDatum(*it, result);
+            for (const auto& datum:proper_list)
+                result = Datum_Utility::make_pairDatum(datum, result);
             return result;
         }
 
