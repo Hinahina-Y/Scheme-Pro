@@ -63,7 +63,7 @@ namespace Analyzer
         Datum make_proper_list(const std::vector<Datum> &proper_list)
         {
             Datum result = Datum_Utility::NilAccessor::nil_datum();
-            for (const auto& datum:proper_list)
+            for (const auto &datum : proper_list)
                 result = Datum_Utility::make_pairDatum(datum, result);
             return result;
         }
@@ -103,9 +103,9 @@ namespace Analyzer
             std::unordered_set<std::string> seen;
             for (const auto &parameter : result.parameters)
                 if (!seen.insert(parameter).second)
-                    throw SchemeException::Double_Definition("Duplicate lambda parameter",SchemeException::Position::Analyzer);
+                    throw SchemeException::Double_Definition("Duplicate lambda parameter", SchemeException::Position::Analyzer);
             if (result.rest_parameter && !seen.insert(*result.rest_parameter).second)
-                throw SchemeException::Double_Definition("Duplicate lambda rest parameter",SchemeException::Position::Analyzer);
+                throw SchemeException::Double_Definition("Duplicate lambda rest parameter", SchemeException::Position::Analyzer);
 
             return result;
         }
@@ -119,7 +119,7 @@ namespace Analyzer
             if (body_datums.empty())
                 analyzer_error("Lambda body must not be empty");
 
-            const Formals formals_info = parse_formals(formals);//获得参数名，验证是否符合规则
+            const Formals formals_info = parse_formals(formals); // 获得参数名，验证是否符合规则
 
             Frame::CompileEnv child_environment(&environment, {});
             for (const auto &parameter : formals_info.parameters)
@@ -215,19 +215,16 @@ namespace Analyzer
 
                 // 先预留名字，使初始化表达式里的递归引用可以解析。
                 const std::pair<int, int> address = environment.add(name);
-                AST::ASTNode value = [&]() {
-                    try
-                    {
-                        return analyze_impl(initializer, environment, false);
-                    }
-                    catch (...)
-                    {
-                        environment.remove_last();
-                        throw;
-                    }
-                }();
-
-                return AST::ASTNode(std::make_shared<AST::DefineNode>(address, value));
+                try
+                {
+                    AST::ASTNode value = analyze_impl(initializer, environment, false);
+                    return AST::ASTNode(std::make_shared<AST::DefineNode>(name, address, value));
+                }
+                catch (...)
+                {
+                    environment.remove_last();
+                    throw;
+                }
             }
             case 4: // (set! name expression)
             {
@@ -253,10 +250,10 @@ namespace Analyzer
                 return analyze_lambda(args[0], body_datums, environment);
             }
             default:
-                throw SchemeException::Fatal_Error("Unknown special form",SchemeException::Position::Analyzer);
+                throw SchemeException::Fatal_Error("Unknown special form", SchemeException::Position::Analyzer);
             }
         }
-        //单独分出impl,主要是为了处理是否是顶层语句,处理在顶层if或lambda里define的错误情形
+        // 单独分出impl,主要是为了处理是否是顶层语句,处理在顶层if或lambda里define的错误情形
         AST::ASTNode analyze_impl(const Datum &datum, Frame::CompileEnv &environment, bool top_level)
         {
             switch (datum.getType())

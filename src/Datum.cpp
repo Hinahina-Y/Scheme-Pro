@@ -106,7 +106,7 @@ namespace Datum_Utility
 
     std::string Get_Symbol(const Datum& datum)
     {
-        return std::static_pointer_cast<Datum_Utility::SymbolDatum>(datum.base)->value;
+        return std::static_pointer_cast<SymbolDatum>(datum.base)->value;
     }
 
     std::pair<Datum, Datum> Get_Pair(const Datum& datum)
@@ -114,4 +114,8 @@ namespace Datum_Utility
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
 
+    Datum::operator bool() const
+    {
+        return getType()!=Datum_Type::D_Boolean||std::static_pointer_cast<BooleanDatum>(base)->value;
+    }
 }

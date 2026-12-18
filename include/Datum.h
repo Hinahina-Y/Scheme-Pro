@@ -43,6 +43,7 @@ namespace Datum_Utility
         DatumBase& operator*() const;
         DatumBase* get() const;
         [[nodiscard]]Datum_Type getType() const;
+        explicit operator bool() const; 
     };
     template<typename T,Datum_Type D>
     struct DatumTemplate:DatumBase{
@@ -103,8 +104,6 @@ namespace Datum_Utility
 
     std::string Get_Symbol(const Datum&);
     std::pair<Datum, Datum> Get_Pair(const Datum&);
-
-    std::vector<Datum> divide_list(Datum datum);//将list datum平展
 
 }
 #endif //SCHEME_PRO_DATUM_H

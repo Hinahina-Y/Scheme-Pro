@@ -101,8 +101,9 @@ namespace Frame {
         setting_env->local_vars[index]=datum;
     }
 
-    void Env::add(Datum_Utility::Datum datum)
+    std::pair<int,int> Env::add(Datum_Utility::Datum datum)
     {
         local_vars.push_back(datum);
+        return {0,local_vars.size()-1};
     }
 }

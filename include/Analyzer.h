@@ -94,11 +94,12 @@ namespace AST
     class DefineNode : public ASTNodeBase
     {
     private:
+        std::string name;
         std::pair<int, int> address;
         ASTNode value;
 
     public:
-        DefineNode(std::pair<int, int> define_address, ASTNode define_value) : address(define_address), value(define_value) {};
+        DefineNode(std::string define_name,std::pair<int, int> define_address, ASTNode define_value) : name(define_name),address(define_address), value(define_value) {};
         Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const override;
     };
     class SetNode : public ASTNodeBase
@@ -125,6 +126,7 @@ namespace AST
                    const std::vector<ASTNode> &lambda_body) : parameters(lambda_parameters), rest_parameter(lambda_rest_parameter), body(lambda_body) {};
         Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const override;
     };
+
 }
 
 namespace Analyzer
