@@ -1,6 +1,7 @@
 #include "Reader.h"
 #include "Exception.h"
 
+#include <numeric>
 #include <stdexcept>
 #include <limits>
 
@@ -8,14 +9,6 @@ namespace Lexer
 {
     namespace // 一些有理数，整数处理的工具函数
     {
-        int64_t gcd(int64_t x, int64_t y)
-        {
-            if (y == 0)
-                return x;
-            if (x < y)
-                std::swap(x, y);
-            return gcd(y, x % y);
-        }
 
         int getRadix(char ch) // 将字母转化为对应进制值
         {
@@ -209,7 +202,7 @@ namespace Lexer
             int64_t denominator = numberGet(radix, token.substr(ration_index + 1));
             if (numerator == -1 || denominator == -1 || denominator == 0 || !isInt(numerator, negetive) || !isInt(denominator, false))
                 return std::nullopt;
-            int64_t g = gcd(numerator, denominator);
+            int64_t g = std::gcd(numerator, denominator);
             return std::make_pair(negetive ? static_cast<int>(-numerator / g) : static_cast<int>(numerator / g), static_cast<int>(denominator / g));
         }
     }
@@ -233,204 +226,201 @@ namespace Reader
         return character;
     }
 
-    namespace // 给reader的一些工具函数
+    void consume_line(CharStream &charstream) // 消费一行直到换行符处或文件末尾处
     {
-        void consume_line(CharStream &charstream) // 消费一行直到换行符处或文件末尾处
+        int character = charstream.peek();
+        while (character != EOF && character != '\n')
         {
-            int character = charstream.peek();
-            while (character != EOF && character != '\n')
+            character = charstream.get();
+        }
+    }
+
+    void skip_trivia(CharStream &charstream) // 跳过不改变语义的字符,输入流停留在文件末尾或者第一个有语义的字符上
+    {
+        int character = charstream.peek();
+        while (character != EOF && (character == ';' || Lexer::CharSets::is_whitespace(static_cast<char>(character))))
+        {
+            if (character == ';')
             {
+                consume_line(charstream);
+                character = charstream.peek();
+            }
+            else
+            {
+                character = charstream.get();
+                character = charstream.peek();
+            }
+        }
+    }
+
+    std::string read_token(CharStream &charstream) // 读到分隔符，作为一个token
+    {
+        std::string token = "";
+        int character = charstream.peek();
+        while (character != EOF && !Lexer::CharSets::is_delimiter(character))
+        {
+            token += static_cast<char>(character);
+            (void)charstream.get();
+            character = charstream.peek();
+        }
+        return token;
+    }
+
+    Datum read_pairDatum(CharStream &charstream) // 读取pair/list
+    {
+        std::vector<Datum> datum_list;
+        skip_trivia(charstream);
+        std::string token;
+
+        int character = charstream.peek();
+
+        while (character != EOF)
+        {
+            if (character == '.') // 判断是否是dot,不是则按正常逻辑处理
+            {
+                token = read_token(charstream);
+                if (token == ".") // 是dot
+                {
+                    if (datum_list.empty()) // 点前为空
+                        throw SchemeException::Invalid_Token("Undefined format for a dotted list.", SchemeException::Position::Reader);
+
+                    skip_trivia(charstream);
+                    datum_list.push_back(read_datum(charstream));
+
+                    skip_trivia(charstream);
+                    character = charstream.peek();
+                    if (character != ')')
+                        throw SchemeException::Invalid_Token("Undefined format for a dotted list.", SchemeException::Position::Reader);
+                    (void)charstream.get(); // 消费 dotted list 末尾的 ')'
+                    break;
+                }
+                else // 不是dot,判断是否是symbol
+                {
+                    if (!Lexer::validSymbol(token))
+                        throw SchemeException::Invalid_Token("Undefined format for a token.", SchemeException::Position::Reader);
+                    datum_list.push_back(make_symbolDatum(token));
+                    skip_trivia(charstream);
+                    character = charstream.peek();
+                }
+                continue;
+            }
+
+            if (character == ')') // 处理并非dotted list的结束情况,最后一个点对的第二个元素要是空表
+            {
+                datum_list.push_back(NilAccessor::nil_datum()); // 末尾加空列表
+                (void)charstream.get();
+                break;
+            }
+
+            datum_list.push_back(read_datum(charstream)); // 可能抛出错误，有错误直接返回上一级处理.
+            skip_trivia(charstream);
+            character = charstream.peek();
+        }
+        // 判断右括号是否匹配
+        if (character == EOF)
+            throw SchemeException::Invalid_Token("Undefined format for a list:Existing a mismatched '('", SchemeException::Position::Reader);
+
+        for (size_t index = datum_list.size() - 1; index > 0; index--) // 嵌套
+            datum_list[index - 1] = make_pairDatum(datum_list[index - 1], datum_list[index]);
+        return datum_list[0];
+    }
+
+    Datum read_stringDatum(CharStream &charstream)
+    {
+        int character = charstream.peek();
+        std::string s = "";
+        if (character != EOF)
+            (void)charstream.get();
+
+        while (character != EOF)
+        {
+            if (character == '\\')
+            {
+                character = charstream.get();
+                switch (character)
+                {
+                case EOF:
+                    throw SchemeException::Invalid_Token("EOF after \\", SchemeException::Position::Reader);
+                case 'n':
+                    s += "\n";
+                    break;
+                case 't':
+                    s += "\t";
+                    break;
+                case '\\':
+                    s += "\\";
+                    break;
+                case '\"':
+                    s += "\"";
+                    break;
+
+                default:
+                    throw SchemeException::Invalid_Token("Illegal input for \\", SchemeException::Position::Reader);
+                }
+                character = charstream.get();
+            }
+            else if (character == '\"')
+                break;
+            else
+            {
+                s += static_cast<char>(character);
                 character = charstream.get();
             }
         }
+        if (character == EOF)
+            throw SchemeException::Invalid_Token("Unclosed string", SchemeException::Position::Reader);
+        return make_datum<std::string, Datum_Type::D_String>(s);
+    }
 
-        void skip_trivia(CharStream &charstream) // 跳过不改变语义的字符,输入流停留在文件末尾或者第一个有语义的字符上
+    Datum read_hash(CharStream &charstream) // 处理 # 及其后内容
+    {
+        (void)charstream.get(); // 先消费 '#'
+
+        if (charstream.peek() == '\\') // #\( 含分隔符，不能直接 read token
         {
-            int character = charstream.peek();
-            while (character != EOF && (character == ';' || Lexer::CharSets::is_whitespace(static_cast<char>(character))))
-            {
-                if (character == ';')
-                {
-                    consume_line(charstream);
-                    character = charstream.peek();
-                }
-                else
-                {
-                    character = charstream.get();
-                    character = charstream.peek();
-                }
-            }
-        }
-
-        std::string read_token(CharStream &charstream) // 读到分隔符，作为一个token
-        {
-            std::string token = "";
-            int character = charstream.peek();
-            while (character != EOF && !Lexer::CharSets::is_delimiter(character))
-            {
-                token += static_cast<char>(character);
-                (void)charstream.get();
-                character = charstream.peek();
-            }
-            return token;
-        }
-
-        Datum read_pairDatum(CharStream &charstream) // 读取pair/list
-        {
-            std::vector<Datum> datum_list;
-            skip_trivia(charstream);
-            std::string token;
-
+            (void)charstream.get();
             int character = charstream.peek();
 
-            while (character != EOF)
-            {
-                if (character == '.') // 判断是否是dot,不是则按正常逻辑处理
-                {
-                    token = read_token(charstream);
-                    if (token == ".") // 是dot
-                    {
-                        if (datum_list.empty()) // 点前为空
-                            throw SchemeException::Invalid_Token("Undefined format for a dotted list.", SchemeException::Position::Reader);
-
-                        skip_trivia(charstream);
-                        datum_list.push_back(read_datum(charstream));
-                        
-                        skip_trivia(charstream);
-                        character = charstream.peek();
-                        if (character != ')')
-                            throw SchemeException::Invalid_Token("Undefined format for a dotted list.", SchemeException::Position::Reader);
-                        (void)charstream.get(); // 消费 dotted list 末尾的 ')'
-                        break;
-                    }
-                    else // 不是dot,判断是否是symbol
-                    {
-                        if (!Lexer::validSymbol(token))
-                            throw SchemeException::Invalid_Token("Undefined format for a token.", SchemeException::Position::Reader);
-                        datum_list.push_back(make_symbolDatum(token));
-                        skip_trivia(charstream);
-                        character = charstream.peek();
-                    }
-                    continue;
-                }
-
-                if (character == ')') // 处理并非dotted list的结束情况,最后一个点对的第二个元素要是空表
-                {
-                    datum_list.push_back(NilAccessor::nil_datum()); // 末尾加空列表
-                    (void)charstream.get();
-                    break;
-                }
-
-                datum_list.push_back(read_datum(charstream)); // 可能抛出错误，有错误直接返回上一级处理.
-                skip_trivia(charstream);
-                character = charstream.peek();
-            }
-            // 判断右括号是否匹配
             if (character == EOF)
-                throw SchemeException::Invalid_Token("Undefined format for a list:Existing a mismatched '('", SchemeException::Position::Reader);
+                throw SchemeException::Invalid_Token("EOF after #\\", SchemeException::Position::Reader);
+            if (Lexer::CharSets::is_whitespace(character))
+                throw SchemeException::Invalid_Token("Lacking character after #\\", SchemeException::Position::Reader);
 
-            for (size_t index = datum_list.size() - 1; index > 0; index--) // 嵌套
-                datum_list[index - 1] = make_pairDatum(datum_list[index - 1], datum_list[index]);
-            return datum_list[0];
+            (void)charstream.get();
+
+            if (charstream.peek() == EOF || Lexer::CharSets::is_delimiter(charstream.peek()))
+                return make_datum<char, Datum_Type::D_Character>(character);
+            throw SchemeException::Invalid_Token("More than one character after #\\", SchemeException::Position::Reader);
         }
 
-        Datum read_stringDatum(CharStream &charstream)
-        {
-            int character = charstream.peek();
-            std::string s = "";
-            if (character != EOF)
-                (void)charstream.get();
-
-            while (character != EOF)
-            {
-                if (character == '\\')
-                {
-                    character = charstream.get();
-                    switch (character)
-                    {
-                    case EOF:
-                        throw SchemeException::Invalid_Token("EOF after \\", SchemeException::Position::Reader);
-                    case 'n':
-                        s += "\n";
-                        break;
-                    case 't':
-                        s += "\t";
-                        break;
-                    case '\\':
-                        s += "\\";
-                        break;
-                    case '\"':
-                        s += "\"";
-                        break;
-
-                    default:
-                        throw SchemeException::Invalid_Token("Illegal input for \\", SchemeException::Position::Reader);
-                    }
-                    character = charstream.get();
-                }
-                else if (character == '\"')
-                    break;
-                else
-                {
-                    s += static_cast<char>(character);
-                    character = charstream.get();
-                }
-            }
-            if (character == EOF)
-                throw SchemeException::Invalid_Token("Unclosed string", SchemeException::Position::Reader);
-            return make_datum<std::string, Datum_Type::D_String>(s);
-        }
-
-        Datum read_hash(CharStream &charstream) // 处理 # 及其后内容
-        {
-            (void)charstream.get(); // 先消费 '#'
-
-            if (charstream.peek() == '\\') // #\( 含分隔符，不能直接 read token
-            {
-                (void)charstream.get();
-                int character = charstream.peek();
-
-                if (character == EOF)
-                    throw SchemeException::Invalid_Token("EOF after #\\", SchemeException::Position::Reader);
-                if (Lexer::CharSets::is_whitespace(character))
-                    throw SchemeException::Invalid_Token("Lacking character after #\\", SchemeException::Position::Reader);
-
-                (void)charstream.get();
-
-                if (charstream.peek() == EOF || Lexer::CharSets::is_delimiter(charstream.peek()))
-                    return make_datum<char, Datum_Type::D_Character>(character);
-                throw SchemeException::Invalid_Token("More than one character after #\\", SchemeException::Position::Reader);
-            }
-
-            std::string token = "#" + read_token(charstream);
-            if (token.size() < 2)
-                throw SchemeException::Invalid_Token("Undefined format for #", SchemeException::Position::Reader);
-
-            switch (token[1])
-            {
-            case 't':
-            case 'f':
-                return token.size() == 2
-                           ? (make_datum<bool, Datum_Type::D_Boolean>(token[1] == 't'))
-                           : throw SchemeException::Invalid_Token("Undefined format for #" + token[1], SchemeException::Position::Reader);
-            default:
-                std::optional<std::variant<int, std::pair<int, int>>>
-                    number = Lexer::validNumber(token);
-                if (number.has_value())
-                    return std::get_if<int>(&number.value()) == nullptr
-                               ? make_rationalDatum(std::get<std::pair<int, int>>(number.value()))
-                               : make_datum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
-            }
+        std::string token = "#" + read_token(charstream);
+        if (token.size() < 2)
             throw SchemeException::Invalid_Token("Undefined format for #", SchemeException::Position::Reader);
-        }
 
-        Datum read_quote(CharStream &charstream) // '的缩写展开
+        switch (token[1])
         {
-            Datum inner = read_datum(charstream);
-            Datum quote_symbol = make_symbolDatum("quote");
-            Datum quote_tail = make_pairDatum(inner, NilAccessor::nil_datum());
-            return make_pairDatum(quote_symbol, quote_tail);
+        case 't':
+        case 'f':
+            return token.size() == 2
+                       ? (make_datum<bool, Datum_Type::D_Boolean>(token[1] == 't'))
+                       : throw SchemeException::Invalid_Token("Undefined format for #" + token[1], SchemeException::Position::Reader);
+        default:
+            std::optional<std::variant<int, std::pair<int, int>>>
+                number = Lexer::validNumber(token);
+            if (number.has_value())
+                return std::get_if<int>(&number.value()) == nullptr
+                           ? make_rationalDatum(std::get<std::pair<int, int>>(number.value()))
+                           : make_datum<int, Datum_Type::D_Integer>(std::get<int>(number.value()));
         }
+        throw SchemeException::Invalid_Token("Undefined format for #", SchemeException::Position::Reader);
+    }
+
+    Datum read_quote(CharStream &charstream) // '的缩写展开
+    {
+        Datum inner = read_datum(charstream);
+        Datum quote_symbol = make_symbolDatum("quote");
+        Datum quote_tail = make_pairDatum(inner, NilAccessor::nil_datum());
+        return make_pairDatum(quote_symbol, quote_tail);
     }
 
     Datum read_datum(CharStream &charstream)

@@ -8,23 +8,28 @@
 #include <unordered_map>
 #include <vector>
 
-namespace Frame {
-    struct CompileEnv {
-        CompileEnv* parent;
+namespace Frame
+{
+    struct CompileEnv
+    {
+        CompileEnv *parent;
         std::vector<std::string> local_vars;
         std::unordered_map<std::string, std::string> introduced_aliases;
 
         CompileEnv();
-        CompileEnv(CompileEnv*, const std::vector<std::string>&);
-        std::pair<int, int> resolve(const std::string&) const;
-        std::pair<int, int> add(const std::string&);
+        CompileEnv(CompileEnv *, const std::vector<std::string> &);
+        std::pair<int, int> resolve(const std::string &) const;
+        std::pair<int, int> add(const std::string &);
         void remove_last();
         bool is_global() const;
-        void add_alias(const std::string&, const std::string&);
+        void add_alias(const std::string &, const std::string &);
     };
 
-    struct Env : std::enable_shared_from_this<Env> {
-        // TODO Evaluation: design the runtime environment's storage.
+    struct Env
+    {
+        Env *parent;
+        std::vector<Datum_Utility::Datum> local_vars;//存储变量对应的值
+        std::unordered_map<std::string, std::string> introduced_aliases;
 
         explicit Env(std::shared_ptr<Env> = {});
         Datum_Utility::Datum get(int depth, int index) const;

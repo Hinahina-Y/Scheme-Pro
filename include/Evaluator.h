@@ -33,6 +33,7 @@ namespace Evaluator {
         EvalResult(TailCall);
         static EvalResult tail_call(Datum, std::vector<Datum>,
                                     std::shared_ptr<Env>);
+        Datum get_result() const;
     };
 
     class ProcedureDatum : public DatumBase {

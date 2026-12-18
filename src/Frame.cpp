@@ -1,7 +1,7 @@
 #include "Frame.h"
+#include "Exception.h"
 
 #include <algorithm>
-#include <stdexcept>
 
 namespace Frame {
     namespace {
@@ -79,21 +79,34 @@ namespace Frame {
         throw std::logic_error("Runtime environment is not implemented");
     }
 
-    Datum_Utility::Datum Env::get(int, int) const
+    Datum_Utility::Datum Env::get(int depth, int index) const
     {
-        // TODO Evaluation: retrieve the binding at the lexical address.
-        throw std::logic_error("Runtime environment lookup is not implemented");
+        const Env *setting_env=this;
+        while(depth>0&&setting_env)
+        {
+            setting_env=setting_env->parent;
+            depth--;
+        }
+        if(depth>0||setting_env->local_vars.size()<=index)
+            throw SchemeException::Fatal_Error("Different bindings in CompileEnv and Env");
+        return setting_env->local_vars[index];
     }
 
-    void Env::set(int, int, Datum_Utility::Datum)
+    void Env::set(int depth, int index, Datum_Utility::Datum datum)
     {
-        // TODO Evaluation: update the binding at the lexical address.
-        throw std::logic_error("Runtime environment assignment is not implemented");
+        Env *setting_env=this;
+        while(depth>0&&setting_env)
+        {
+            setting_env=setting_env->parent;
+            depth--;
+        }
+        if(depth>0||setting_env->local_vars.size()<=index)
+            throw SchemeException::Fatal_Error("Different bindings in CompileEnv and Env");
+        setting_env->local_vars[index]=datum;
     }
 
-    void Env::add(Datum_Utility::Datum)
+    void Env::add(Datum_Utility::Datum datum)
     {
-        // TODO Evaluation: add a binding in the current frame.
-        throw std::logic_error("Runtime environment binding is not implemented");
+        local_vars.push_back(datum);
     }
 }
