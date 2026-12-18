@@ -94,11 +94,11 @@ namespace AST
     class DefineNode : public ASTNodeBase
     {
     private:
-        std::string name;
+        std::pair<int, int> address;
         ASTNode value;
 
     public:
-        DefineNode(const std::string &define_name, ASTNode define_value) : name(define_name), value(define_value) {};
+        DefineNode(std::pair<int, int> define_address, ASTNode define_value) : address(define_address), value(define_value) {};
         Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const override;
     };
     class SetNode : public ASTNodeBase
@@ -116,11 +116,13 @@ namespace AST
     {
     private:
         std::vector<std::string> parameters;
-        std::optional<std::string> rest_parameter; // 参照闭包设置的,参数以及传参类型
-        ASTNode body;                              // 单过程或多过程，可以完全等效于begin
+        std::optional<std::string> rest_parameter;
+        std::vector<ASTNode> body;
+
     public:
-        LambdaNode(const std::vector<std::string> &lambda_parameters, ASTNode lambda_body) : parameters(lambda_parameters), body(lambda_body) {};
-        LambdaNode(const std::vector<std::string> &lambda_parameters, const std::string lambda_rest_parameter, ASTNode lambda_body) : parameters(lambda_parameters), rest_parameter(lambda_rest_parameter), body(lambda_body) {};
+        LambdaNode(const std::vector<std::string> &lambda_parameters,
+                   std::optional<std::string> lambda_rest_parameter,
+                   const std::vector<ASTNode> &lambda_body) : parameters(lambda_parameters), rest_parameter(lambda_rest_parameter), body(lambda_body) {};
         Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const override;
     };
 }

@@ -99,5 +99,12 @@ namespace Datum_Utility
     Datum make_pairDatum(Datum ,Datum );
     Datum make_rationalDatum(std::pair<int,int>);
     Datum make_symbolDatum(std::string );
+    Datum make_lambdaExpression(Datum parament,Datum expression);
+
+    std::string Get_Symbol(const Datum&);
+    std::pair<Datum, Datum> Get_Pair(const Datum&);
+
+    std::vector<Datum> divide_list(Datum datum);//将list datum平展
+
 }
 #endif //SCHEME_PRO_DATUM_H
