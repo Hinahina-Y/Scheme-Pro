@@ -60,14 +60,6 @@ namespace Analyzer
             return elements;
         }
 
-        Datum make_proper_list(const std::vector<Datum> &proper_list)
-        {
-            Datum result = Datum_Utility::NilAccessor::nil_datum();
-            for (const auto &datum : proper_list)
-                result = Datum_Utility::make_pairDatum(datum, result);
-            return result;
-        }
-
         // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。
         Formals parse_formals(const Datum &formals)
         {

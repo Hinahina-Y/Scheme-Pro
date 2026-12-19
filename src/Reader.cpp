@@ -1,4 +1,5 @@
 #include "Reader.h"
+#include "Utility.h"
 #include "Exception.h"
 
 #include <numeric>
@@ -7,70 +8,24 @@
 
 namespace Lexer
 {
-    namespace // 一些有理数，整数处理的工具函数
+
+    int64_t numberGet(size_t radix, std::string s) // 将数字串返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
     {
-
-        int getRadix(char ch) // 将字母转化为对应进制值
-        {
-            switch (ch)
-            {
-            case 'b':
-                return 2;
-            case 'o':
-                return 8;
-            case 'd':
-                return 10;
-            case 'x':
-                return 16;
-            default:
-                return -1;
-            }
-        }
-
-        int radixTransform(size_t radix, char ch) // 进行进制转换
-        {
-            if (radix == 16)
-            {
-                if (ch >= '0' && ch <= '9')
-                    return ch - '0';
-                else if (ch >= 'a' && ch <= 'f')
-                    return ch - 'a' + 10;
-                else if (ch >= 'A' && ch <= 'F')
-                    return ch - 'A' + 10;
-                else
-                    return -1;
-            }
-            else if (radix <= 10 && radix >= 2)
-                return (ch - '0' < radix && ch - '0' >= 0) ? (ch - '0') : -1;
+        int64_t maxint = (int64_t)std::numeric_limits<int>::max() + 1;
+        size_t index = 0;
+        int64_t sum = 0;
+        if (s.empty())
             return -1;
-        }
-
-        int64_t numberGet(size_t radix, std::string s) // 返回进制转换的数字，不为数字或必定超过int范围时会返回-1.(即不考虑正负的差异)
+        while (index < s.size())
         {
-            int64_t maxint = (int64_t)std::numeric_limits<int>::max() + 1;
-            size_t index = 0;
-            int64_t sum = 0;
-            if (s.empty())
+            if (!digit_check(radix, s[index]))
                 return -1;
-            while (index < s.size())
-            {
-                if (!digit_check(radix, s[index]))
-                    return -1;
-                if (sum * radix + radixTransform(radix, s[index]) > maxint)
-                    return -1;
-                sum = sum * radix + radixTransform(radix, s[index]);
-                index++;
-            }
-            return sum;
+            if (sum * radix + Math_Utility::radixTransform(radix, s[index]) > maxint)
+                return -1;
+            sum = sum * radix + Math_Utility::radixTransform(radix, s[index]);
+            index++;
         }
-
-        bool isInt(int64_t num, bool negetive) // 更精确的处理int范围
-        {
-            if (negetive)
-                return -num >= (int64_t)std::numeric_limits<int>::min();
-            else
-                return num <= (int64_t)std::numeric_limits<int>::max();
-        }
+        return sum;
     }
 
     bool validSymbol(const std::string &token)
@@ -174,7 +129,7 @@ namespace Lexer
         {
             if (token.size() <= 2)
                 return std::nullopt;
-            radix = getRadix(token[1]);
+            radix = Math_Utility::getRadix(token[1]);
             if (radix == -1)
                 return std::nullopt;
             index = 2;
@@ -192,7 +147,7 @@ namespace Lexer
         if (ration_index == std::string::npos)
         {
             int64_t sum = numberGet(radix, token.substr(index));
-            if (sum == -1 || !isInt(sum, negetive))
+            if (sum == -1 || !Math_Utility::isInt(sum, negetive))
                 return std::nullopt;
             return negetive ? static_cast<int>(-sum) : static_cast<int>(sum);
         }
@@ -200,7 +155,7 @@ namespace Lexer
         {
             int64_t numerator = numberGet(radix, token.substr(index, ration_index - index));
             int64_t denominator = numberGet(radix, token.substr(ration_index + 1));
-            if (numerator == -1 || denominator == -1 || denominator == 0 || !isInt(numerator, negetive) || !isInt(denominator, false))
+            if (numerator == -1 || denominator == -1 || denominator == 0 || !Math_Utility::isInt(numerator, negetive) || !Math_Utility::isInt(denominator, false))
                 return std::nullopt;
             int64_t g = std::gcd(numerator, denominator);
             return std::make_pair(negetive ? static_cast<int>(-numerator / g) : static_cast<int>(numerator / g), static_cast<int>(denominator / g));

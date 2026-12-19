@@ -99,23 +99,31 @@ namespace Datum_Utility
         return make_datum<std::string, Datum_Type::D_Symbol>(s);
     }
 
-    Datum make_lambdaExpression(Datum parament,Datum expression)//包装成lambda表达式
+    Datum make_lambdaExpression(Datum parament, Datum expression) // 包装成lambda表达式
     {
-        return make_pairDatum(make_symbolDatum("lambda"),make_pairDatum(parament,expression));
+        return make_pairDatum(make_symbolDatum("lambda"), make_pairDatum(parament, expression));
     }
 
-    std::string Get_Symbol(const Datum& datum)
+    std::string Get_Symbol(const Datum &datum)
     {
         return std::static_pointer_cast<SymbolDatum>(datum.base)->value;
     }
 
-    std::pair<Datum, Datum> Get_Pair(const Datum& datum)
+    std::pair<Datum, Datum> Get_Pair(const Datum &datum)
     {
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
 
+    Datum make_proper_list(const std::vector<Datum> &proper_list)
+    {
+        Datum result = Datum_Utility::NilAccessor::nil_datum();
+        for (const auto &datum : proper_list)
+            result = Datum_Utility::make_pairDatum(datum, result);
+        return result;
+    }
+
     Datum::operator bool() const
     {
-        return getType()!=Datum_Type::D_Boolean||std::static_pointer_cast<BooleanDatum>(base)->value;
+        return getType() != Datum_Type::D_Boolean || std::static_pointer_cast<BooleanDatum>(base)->value;
     }
 }

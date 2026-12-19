@@ -102,6 +102,8 @@ namespace Datum_Utility
     Datum make_symbolDatum(std::string );
     Datum make_lambdaExpression(Datum parament,Datum expression);
 
+    Datum make_proper_list(const std::vector<Datum> &proper_list);
+
     std::string Get_Symbol(const Datum&);
     std::pair<Datum, Datum> Get_Pair(const Datum&);
 
