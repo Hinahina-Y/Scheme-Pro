@@ -1,9 +1,92 @@
+#include "Reader.h"
+#include "Analyzer.h"
+#include "Evaluator.h"
+#include "Exception.h"
+
+#include <cstdio>
 #include <iostream>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace
+{
+    bool stdin_is_interactive()
+    {
+#ifdef _WIN32
+        return _isatty(_fileno(stdin)) != 0;
+#else
+        return isatty(fileno(stdin)) != 0;
+#endif
+    }
+}
+
+namespace
+{
+    bool skip_trivia(Reader::CharStream &input)
+    {
+        while (input.peek() != -1)
+        {
+            const int character = input.peek();
+            if (std::isspace(static_cast<unsigned char>(character)))
+            {
+                input.get();
+            }
+            else if (character == ';')
+            {
+                while (input.peek() != -1 && input.get() != '\n')
+                {
+                }
+            }
+            else
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
 
 int main()
 {
-    // TODO main interactive loop: connect Reader, Analyzer and Evaluation.
-    // After Subtask 5, expand each datum before analysis.
-    std::cerr << "TODO main interactive loop: not implemented\n";
-    return 1;
+    const bool interactive = stdin_is_interactive();
+
+    // 创建 CompileEnv 和运行时全局环境
+    Frame::CompileEnv compile_environment;
+    auto env_ptr = Evaluator::make_global_environment(compile_environment);
+
+    Reader::CharStream input(std::cin);
+
+    while (true)
+    {
+        if (interactive)
+        {
+            std::cout << "scheme> " << std::flush;
+        }
+
+        if (!skip_trivia(input))
+            break; // 正常EOF
+
+        try
+        {
+            auto datum = Reader::read_datum(input);
+            auto ast_node = Analyzer::analyze(datum, compile_environment);
+            auto result = Evaluator::evaluate(*ast_node, *env_ptr, false);
+
+            result->write(std::cout);
+            std::cout << '\n';
+        }
+        catch (const std::runtime_error &e)
+        {
+            std::cerr << e.what() << '\n';
+        }
+
+        // 读入 → 分析 → 求值
+        // 正常结果写 std::cout，错误诊断写 std::cerr
+    }
+
+    return 0;
 }
