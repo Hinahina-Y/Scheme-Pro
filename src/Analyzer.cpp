@@ -48,9 +48,9 @@ namespace Analyzer
         std::vector<Datum> proper_list_elements(const Datum &list)
         {
             auto elements=Datum_Utility::divide_proper_list(list);
-            if (elements.empty())
+            if (!elements.has_value())
                 analyzer_error("Improper list in expression");
-            return elements;
+            return *elements;
         }
 
         // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。

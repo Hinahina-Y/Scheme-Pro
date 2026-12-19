@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <numeric>
 #include <utility>
+#include <stddef.h>
 #include <limits>
 
 namespace Math_Utility
@@ -58,6 +59,11 @@ namespace Math_Utility
 
     Rational canceling(Rational num)
     {
+        if (num.denominator < 0)
+        {
+            num.numerator = -num.numerator;
+            num.denominator = -num.denominator;
+        }
         int64_t g=std::gcd(std::abs(num.numerator),num.denominator);
         return Rational{num.numerator/g,num.denominator/g};
     }

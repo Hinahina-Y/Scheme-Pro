@@ -2,6 +2,7 @@
 #define SCHEME_PRO_UTILITY_H
 
 #include <cstdint>
+#include <stddef.h>
 #include <utility>
 
 namespace Math_Utility

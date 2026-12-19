@@ -2,6 +2,7 @@
 // Created by Albus on 2026/11/29.
 //
 #include "Datum.h"
+
 namespace Datum_Utility
 {
     void DatumBase::write(std::ostream &) const
@@ -117,12 +118,12 @@ namespace Datum_Utility
     Datum make_proper_list(const std::vector<Datum> &proper_list)
     {
         Datum result = Datum_Utility::NilAccessor::nil_datum();
-        for (const auto &datum : proper_list)
-            result = Datum_Utility::make_pairDatum(datum, result);
+        for (auto it = proper_list.rbegin(); it != proper_list.rend(); ++it)
+            result = Datum_Utility::make_pairDatum(*it, result);
         return result;
     }
 
-    std::vector<Datum> divide_proper_list(const Datum &list)
+    std::optional<std::vector<Datum>> divide_proper_list(const Datum &list)
     {
         std::vector<Datum> datums;
         Datum current = list;
@@ -133,7 +134,7 @@ namespace Datum_Utility
             current = cdr;
         }
         if (current.getType() != Datum_Type::D_NIL)
-            return std::vector<Datum>();
+            return std::nullopt;
         return datums;
     }
 

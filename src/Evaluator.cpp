@@ -3,18 +3,10 @@
 #include "Analyzer.h"
 #include "Exception.h"
 
+#include <memory>
 #include <ostream>
-#include <stdexcept>
 #include <utility>
-#include <sstream>
-
-namespace
-{
-    [[noreturn]] void evaluation_not_implemented()
-    {
-        throw std::logic_error("TODO Evaluation: evaluator is not implemented");
-    }
-}
+#include <vector>
 
 namespace Evaluator
 {
@@ -33,11 +25,11 @@ namespace Evaluator
         return std::get<Datum>(result);
     }
 
-    bool argument_check(int argument_num,int parament_num,std::optional<std::string> rest_parameter)
+    bool argument_check(int argument_num, int parameter_num, std::optional<std::string> rest_parameter)
     {
-        if(rest_parameter.has_value())
-            return argument_num>=parament_num;
-        return argument_num==parament_num;
+        if (rest_parameter.has_value())
+            return argument_num >= parameter_num;
+        return argument_num == parameter_num;
     }
 
     ProcedureDatum::ProcedureDatum(Datum_Type type) : DatumBase(type) {}
@@ -50,13 +42,13 @@ namespace Evaluator
 
     EvalResult PrimitiveProcedure::apply(const std::vector<Datum> &arguments, Env &) const
     {
-        // 在每个函数内部检查参数个数.
         return EvalResult(function(arguments));
     }
 
-    Datum make_PrimitiveDatum(std::string name,std::function<Datum(const std::vector<Datum> &)> function)
+    Datum make_PrimitiveDatum(std::string name,
+                              std::function<Datum(const std::vector<Datum> &)> function)
     {
-        return Datum(std::make_shared<DatumBase>(PrimitiveProcedure(name,function)));
+        return Datum(std::make_shared<PrimitiveProcedure>(std::move(name), std::move(function)));
     }
 
     ClosureProcedure::ClosureProcedure(std::vector<std::string> parameters,
@@ -69,98 +61,96 @@ namespace Evaluator
 
     EvalResult ClosureProcedure::apply(const std::vector<Datum> &arguments, Env &) const
     {
-        // TODO Evaluation: bind arguments in the captured lexical environment.
-        if (!argument_check(arguments.size(), parameters.size(), rest_parameter))
-        throw SchemeException::Unexpected_Type("Incorrect number of arguments");
+        if (!argument_check(static_cast<int>(arguments.size()),
+                            static_cast<int>(parameters.size()), rest_parameter))
+            throw SchemeException::Unexpected_Type("Incorrect number of arguments");
+        if (body.empty())
+            throw SchemeException::Evaluator_Error("Closure body is empty");
 
-        std::vector<AST::ASTNode> expressions;
-        Frame::Env local_environment(captured_environment);
-        // 将固定参数值传入形参,并且在当前frame的注册表里注册
-        for (size_t index = 0; index < parameters.size(); index++) 
-            expressions.push_back(AST::ASTNode(
-                std::make_shared<AST::VariableNode>(local_environment.add(arguments[index]))));
-        //参数包
+        // 每次调用都创建自己的参数帧，父环境是闭包创建时捕获的环境。
+        auto local_environment = std::make_shared<Frame::Env>(captured_environment);
+
+        for (size_t index = 0; index < parameters.size(); ++index)
+            local_environment->add(arguments[index]);
+
         if (rest_parameter.has_value())
-            for (size_t index = parameters.size(); index < arguments.size(); index++)
-                expressions.push_back(AST::ASTNode(
-                std::make_shared<AST::VariableNode>(local_environment.add(arguments[index]))));
-        // 执行过程,等价于begin
-        for (size_t index = 0; index + 1 < expressions.size(); index++)
-            (void)expressions[index]->eval(local_environment, true); // 只取副作用
-        return expressions[expressions.size() - 1]->eval(local_environment, true);
+        {
+            std::vector<Datum> rest_arguments;
+            for (size_t index = parameters.size(); index < arguments.size(); ++index)
+                rest_arguments.push_back(arguments[index]);
+            local_environment->add(Datum_Utility::make_proper_list(rest_arguments));
+        }
+
+        for (size_t index = 0; index + 1 < body.size(); ++index)
+            (void)body[index]->eval(*local_environment, false);
+
+        return body.back()->eval(*local_environment, true);
     }
 
-    Datum evaluate(const ASTNodeBase &, Env &, bool)
+    Datum evaluate(const ASTNodeBase &node, Env &environment, bool tail_position)
     {
-        // TODO Evaluation: evaluate an AST, including tail calls if implemented.
-        evaluation_not_implemented();
+        return node.eval(environment, tail_position).get_result();
     }
 
-    Datum apply(const Datum &, const std::vector<Datum> &, Env &)
+    Datum apply(const Datum &procedure, const std::vector<Datum> &arguments, Env &environment)
     {
-        // TODO Evaluation: validate and invoke a procedure.
-        evaluation_not_implemented();
+        if (procedure.getType() != Datum_Type::D_Primitive &&
+            procedure.getType() != Datum_Type::D_Closure)
+            throw SchemeException::Unexpected_Type("Attempt to call a non-procedure");
+
+        return std::static_pointer_cast<ProcedureDatum>(procedure.base)
+            ->apply(arguments, environment)
+            .get_result();
     }
 
     std::shared_ptr<Env> make_global_environment(CompileEnv &compile_environment)
     {
-        // 分配全局环境
-        std::shared_ptr<Env> global_environment=std::make_shared<Env>();
-        //依次加入所有内建函数
-        compile_environment.add("+");
-        global_environment->add(make_PrimitiveDatum("+",Primitive::arithmetic_add));
-        compile_environment.add("-");
-        global_environment->add(make_PrimitiveDatum("-",Primitive::arithmetic_minus));
-        compile_environment.add("*");
-        global_environment->add(make_PrimitiveDatum("*",Primitive::arithmetic_multiple));
-        compile_environment.add("/");
-        global_environment->add(make_PrimitiveDatum("/",Primitive::arithmetic_divide));
+        auto global_environment = std::make_shared<Env>();
 
-        compile_environment.add("=");
-        global_environment->add(make_PrimitiveDatum("=",Primitive::compare_equal));
-        compile_environment.add("<");
-        global_environment->add(make_PrimitiveDatum("<",Primitive::compare_lesser));
-        compile_environment.add(">");
-        global_environment->add(make_PrimitiveDatum(">",Primitive::compare_greater));
-        compile_environment.add("<=");
-        global_environment->add(make_PrimitiveDatum("<=",Primitive::compare_nogreater));
-        compile_environment.add(">=");
-        global_environment->add(make_PrimitiveDatum(">=",Primitive::compare_nolesser));
+        auto add_primitive = [&](const std::string &name,
+                                 std::function<Datum(const std::vector<Datum> &)> function) {
+            compile_environment.add(name);
+            global_environment->add(make_PrimitiveDatum(name, std::move(function)));
+        };
 
-        compile_environment.add("cons");
-        global_environment->add(make_PrimitiveDatum("cons",Primitive::list_cons));
-        compile_environment.add("car");
-        global_environment->add(make_PrimitiveDatum("car",Primitive::list_car));
-        compile_environment.add("cdr");
-        global_environment->add(make_PrimitiveDatum("cdr",Primitive::list_cdr));
-        compile_environment.add("list");
-        global_environment->add(make_PrimitiveDatum("list",Primitive::list_list));
+        add_primitive("+", Primitive::arithmetic_add);
+        add_primitive("-", Primitive::arithmetic_minus);
+        add_primitive("*", Primitive::arithmetic_multiple);
+        add_primitive("/", Primitive::arithmetic_divide);
 
-        compile_environment.add("pair?");
-        global_environment->add(make_PrimitiveDatum("pair?",Primitive::predicate_pair));
-        compile_environment.add("null?");
-        global_environment->add(make_PrimitiveDatum("null?",Primitive::predicate_null));
-        compile_environment.add("list?");
-        global_environment->add(make_PrimitiveDatum("list?",Primitive::predicate_list));
-        compile_environment.add("not");
-        global_environment->add(make_PrimitiveDatum("not",Primitive::predicate_not));
-        compile_environment.add("boolean?");
-        global_environment->add(make_PrimitiveDatum("boolean?",Primitive::predicate_boolean));
-        compile_environment.add("number?");
-        global_environment->add(make_PrimitiveDatum("number?",Primitive::predicate_number));
-        compile_environment.add("symbol?");
-        global_environment->add(make_PrimitiveDatum("symbol?",Primitive::predicate_symbol));
-        compile_environment.add("eq?");
-        global_environment->add(make_PrimitiveDatum("eq?",Primitive::predicate_eq));
-        compile_environment.add("equal?");
-        global_environment->add(make_PrimitiveDatum("pair?",Primitive::predicate_equal));
+        add_primitive("=", Primitive::compare_equal);
+        add_primitive("<", Primitive::compare_lesser);
+        add_primitive(">", Primitive::compare_greater);
+        add_primitive("<=", Primitive::compare_nogreater);
+        add_primitive(">=", Primitive::compare_nolesser);
+
+        add_primitive("cons", Primitive::list_cons);
+        add_primitive("car", Primitive::list_car);
+        add_primitive("cdr", Primitive::list_cdr);
+        add_primitive("list", Primitive::list_list);
+
+        add_primitive("pair?", Primitive::predicate_pair);
+        add_primitive("null?", Primitive::predicate_null);
+        add_primitive("list?", Primitive::predicate_list);
+        add_primitive("not", Primitive::predicate_not);
+        add_primitive("boolean?", Primitive::predicate_boolean);
+        add_primitive("number?", Primitive::predicate_number);
+        add_primitive("symbol?", Primitive::predicate_symbol);
+        add_primitive("eq?", Primitive::predicate_eq);
+        add_primitive("equal?", Primitive::predicate_equal);
+
+        add_primitive("write", Primitive::output_write);
+        add_primitive("newline", Primitive::output_newline);
+
+        return global_environment;
     }
 }
+
 namespace AST
 {
     using namespace Evaluator;
 
-    EvalResult LiteralNode::eval(Frame::Env &environment, bool) const
+    EvalResult LiteralNode::eval(Frame::Env &, bool) const
     {
         return EvalResult(datum);
     }
@@ -170,57 +160,53 @@ namespace AST
         return EvalResult(environment.get(address.first, address.second));
     }
 
-    EvalResult CallNode::eval(Frame::Env &environment, bool tail_position) const
+    EvalResult CallNode::eval(Frame::Env &environment, bool) const
     {
-        auto result = function->eval(environment, tail_position);
-        Datum result_datum = std::get<Datum>(result.result);
-        if (result_datum.getType() == Datum_Type::D_Primitive || result_datum.getType() == Datum_Type::D_Closure) // 内建过程或闭包
-        {
-            std::vector<Datum> argument_datums;
-            for (const auto &argument : arguments)
-                argument_datums.push_back((argument->eval(environment, tail_position)).get_result());
+        Datum procedure = function->eval(environment, false).get_result();
 
-            if (result_datum.getType() == Datum_Type::D_Primitive)
-                return std::static_pointer_cast<PrimitiveProcedure>(result_datum.base)->apply(argument_datums, environment);
-            // 调用lambda过程
-            Frame::Env local_environment(std::make_shared<Frame::Env>(environment));
-            return std::static_pointer_cast<ClosureProcedure>(result_datum.base)->apply(argument_datums, local_environment);
-        }
-        // 并非函数过程
-        std::ostringstream oss;
-        result_datum->write(oss);
-        throw SchemeException::Unexpected_Type(oss.str() + " is not a procedure");
+        std::vector<Datum> argument_datums;
+        argument_datums.reserve(arguments.size());
+        for (const auto &argument : arguments)
+            argument_datums.push_back(argument->eval(environment, false).get_result());
+
+        return EvalResult(Evaluator::apply(procedure, argument_datums, environment));
     }
 
     EvalResult IfNode::eval(Frame::Env &environment, bool tail_position) const
     {
-        if (test->eval(environment, tail_position).get_result())
+        const Datum test_value = test->eval(environment, false).get_result();
+        if (test_value)
             return consequent->eval(environment, tail_position);
         if (alternative.has_value())
             return (*alternative)->eval(environment, tail_position);
-        return EvalResult(Datum(std::make_shared<VoidDatum>(VoidDatum())));
+        return EvalResult(Datum(std::make_shared<VoidDatum>()));
     }
 
     Evaluator::EvalResult BeginNode::eval(Frame::Env &environment, bool tail_position) const
     {
-        for (size_t index = 0; index + 1 < expressions.size(); index++)
-            (void)expressions[index]->eval(environment, tail_position); // 只取副作用
-        return expressions[expressions.size() - 1]->eval(environment, tail_position);
+        if (expressions.empty())
+            throw SchemeException::Evaluator_Error("Empty begin");
+        for (std::size_t index = 0; index + 1 < expressions.size(); ++index)
+            (void)expressions[index]->eval(environment, false);
+        return expressions.back()->eval(environment, tail_position);
     }
 
-    Evaluator::EvalResult DefineNode::eval(Frame::Env &environment, bool tail_position) const
+    Evaluator::EvalResult DefineNode::eval(Frame::Env &environment, bool) const
     {
-        (void)environment.add(value->eval(environment, tail_position).get_result());
+        (void)environment.add(value->eval(environment, false).get_result());
+        return EvalResult(Datum(std::make_shared<VoidDatum>()));
     }
 
-    Evaluator::EvalResult SetNode::eval(Frame::Env &environment, bool tail_position) const
+    Evaluator::EvalResult SetNode::eval(Frame::Env &environment, bool) const
     {
         auto [depth, index] = address;
-        environment.set(depth, index, value->eval(environment, tail_position).get_result());
+        environment.set(depth, index, value->eval(environment, false).get_result());
+        return EvalResult(Datum(std::make_shared<VoidDatum>()));
     }
 
-    Evaluator::EvalResult LambdaNode::eval(Frame::Env &environment, bool tail_position) const
+    Evaluator::EvalResult LambdaNode::eval(Frame::Env &environment, bool) const
     {
-        return EvalResult(Datum(std::make_shared<ClosureProcedure>(parameters, rest_parameter, body, environment))); // 返回闭包
+        return EvalResult(Datum(std::make_shared<ClosureProcedure>(
+            parameters, rest_parameter, body, environment.shared_from_this())));
     }
 }

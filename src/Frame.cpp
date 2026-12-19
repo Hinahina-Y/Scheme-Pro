@@ -77,7 +77,7 @@ namespace Frame {
 
     Datum_Utility::Datum Env::get(int depth, int index) const
     {
-        std::shared_ptr<Env> setting_env=std::make_shared<Env>(this);
+        auto setting_env=shared_from_this();
         while(depth>0&&setting_env)
         {
             setting_env=setting_env->parent;

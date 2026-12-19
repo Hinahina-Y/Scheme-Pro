@@ -8,6 +8,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <optional>
+
 namespace Datum_Utility
 {
     enum class Datum_Type
@@ -103,7 +105,7 @@ namespace Datum_Utility
     Datum make_lambdaExpression(Datum ,Datum );
 
     Datum make_proper_list(const std::vector<Datum> &);
-    std::vector<Datum> divide_proper_list(const Datum &);//并非proper list的时候会返回空vector
+    std::optional<std::vector<Datum>> divide_proper_list(const Datum &);//并非proper list的时候会返回空vector
 
     std::string Get_Symbol(const Datum&);
     std::pair<Datum, Datum> Get_Pair(const Datum&);
