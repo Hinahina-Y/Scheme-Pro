@@ -75,9 +75,11 @@ int main()
             auto datum = Reader::read_datum(input);
             auto ast_node = Analyzer::analyze(datum, compile_environment);
             auto result = Evaluator::evaluate(*ast_node, *env_ptr, false);
-
-            result->write(std::cout);
-            std::cout << '\n';
+            if (result.getType() != Datum_Utility::Datum_Type::D_Void)
+            {
+                result->write(std::cout);
+                std::cout << '\n';
+            }
         }
         catch (const std::runtime_error &e)
         {
