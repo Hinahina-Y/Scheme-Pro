@@ -33,6 +33,13 @@ namespace Evaluator
         return std::get<Datum>(result);
     }
 
+    bool argument_check(int argument_num,int parament_num,std::optional<std::string> rest_parameter)
+    {
+        if(rest_parameter.has_value())
+            return argument_num>=parament_num;
+        return argument_num==parament_num;
+    }
+
     ProcedureDatum::ProcedureDatum(Datum_Type type) : DatumBase(type) {}
     void ProcedureDatum::write(std::ostream &output) const { output << "#<procedure>"; }
 
@@ -43,8 +50,13 @@ namespace Evaluator
 
     EvalResult PrimitiveProcedure::apply(const std::vector<Datum> &arguments, Env &) const
     {
-        // 在函数内部检查参数个数.在调用阶段，理论需保证所有argument均为字面量，因此无需env
+        // 在每个函数内部检查参数个数.
         return EvalResult(function(arguments));
+    }
+
+    Datum make_PrimitiveDatum(std::string name,std::function<Datum(const std::vector<Datum> &)> function)
+    {
+        return Datum(std::make_shared<DatumBase>(PrimitiveProcedure(name,function)));
     }
 
     ClosureProcedure::ClosureProcedure(std::vector<std::string> parameters,
@@ -59,7 +71,6 @@ namespace Evaluator
     {
         // TODO Evaluation: bind arguments in the captured lexical environment.
         if (!argument_check(arguments.size(), parameters.size(), rest_parameter))
-            ;
         throw SchemeException::Unexpected_Type("Incorrect number of arguments");
 
         std::vector<AST::ASTNode> expressions;
@@ -93,11 +104,58 @@ namespace Evaluator
 
     std::shared_ptr<Env> make_global_environment(CompileEnv &compile_environment)
     {
-        // TODO Evaluation: install primitive names and values in matching slots.
-        Env global_environment;
+        // 分配全局环境
+        std::shared_ptr<Env> global_environment=std::make_shared<Env>();
+        //依次加入所有内建函数
+        compile_environment.add("+");
+        global_environment->add(make_PrimitiveDatum("+",Primitive::arithmetic_add));
+        compile_environment.add("-");
+        global_environment->add(make_PrimitiveDatum("-",Primitive::arithmetic_minus));
+        compile_environment.add("*");
+        global_environment->add(make_PrimitiveDatum("*",Primitive::arithmetic_multiple));
+        compile_environment.add("/");
+        global_environment->add(make_PrimitiveDatum("/",Primitive::arithmetic_divide));
+
+        compile_environment.add("=");
+        global_environment->add(make_PrimitiveDatum("=",Primitive::compare_equal));
+        compile_environment.add("<");
+        global_environment->add(make_PrimitiveDatum("<",Primitive::compare_lesser));
+        compile_environment.add(">");
+        global_environment->add(make_PrimitiveDatum(">",Primitive::compare_greater));
+        compile_environment.add("<=");
+        global_environment->add(make_PrimitiveDatum("<=",Primitive::compare_nogreater));
+        compile_environment.add(">=");
+        global_environment->add(make_PrimitiveDatum(">=",Primitive::compare_nolesser));
+
+        compile_environment.add("cons");
+        global_environment->add(make_PrimitiveDatum("cons",Primitive::list_cons));
+        compile_environment.add("car");
+        global_environment->add(make_PrimitiveDatum("car",Primitive::list_car));
+        compile_environment.add("cdr");
+        global_environment->add(make_PrimitiveDatum("cdr",Primitive::list_cdr));
+        compile_environment.add("list");
+        global_environment->add(make_PrimitiveDatum("list",Primitive::list_list));
+
+        compile_environment.add("pair?");
+        global_environment->add(make_PrimitiveDatum("pair?",Primitive::predicate_pair));
+        compile_environment.add("null?");
+        global_environment->add(make_PrimitiveDatum("null?",Primitive::predicate_null));
+        compile_environment.add("list?");
+        global_environment->add(make_PrimitiveDatum("list?",Primitive::predicate_list));
+        compile_environment.add("not");
+        global_environment->add(make_PrimitiveDatum("not",Primitive::predicate_not));
+        compile_environment.add("boolean?");
+        global_environment->add(make_PrimitiveDatum("boolean?",Primitive::predicate_boolean));
+        compile_environment.add("number?");
+        global_environment->add(make_PrimitiveDatum("number?",Primitive::predicate_number));
+        compile_environment.add("symbol?");
+        global_environment->add(make_PrimitiveDatum("symbol?",Primitive::predicate_symbol));
+        compile_environment.add("eq?");
+        global_environment->add(make_PrimitiveDatum("eq?",Primitive::predicate_eq));
+        compile_environment.add("equal?");
+        global_environment->add(make_PrimitiveDatum("pair?",Primitive::predicate_equal));
     }
 }
-// Temporary implementation before subtask3
 namespace AST
 {
     using namespace Evaluator;

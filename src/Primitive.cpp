@@ -5,9 +5,8 @@
 #include <algorithm>
 #include <numeric>
 
-using namespace Datum_Utility;
 using namespace Math_Utility;
-
+using namespace Datum_Utility;
 namespace
 {
     bool is_numberDatum(const Datum &datum)
@@ -207,25 +206,25 @@ namespace Primitive
 
     Datum list_cons(const std::vector<Datum> &datums)
     {
-        if(datums.size()!=2)
+        if (datums.size() != 2)
             throw SchemeException::Unexpected_Type("cons expects exactly two arguments");
-        return make_pairDatum(datums[0],datums[1]);
+        return make_pairDatum(datums[0], datums[1]);
     }
 
     Datum list_car(const std::vector<Datum> &datums)
     {
-        if(datums.size()!=1)
+        if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("car expects exactly one argument");
-        if(!is_pairDatum(datums[0]))
+        if (!is_pairDatum(datums[0]))
             throw SchemeException::Unexpected_Type("argument of car must be pair");
         return Get_Pair(datums[0]).first;
     }
 
     Datum list_cdr(const std::vector<Datum> &datums)
     {
-        if(datums.size()!=1)
+        if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("cdr expects exactly one argument");
-        if(!is_pairDatum(datums[0]))
+        if (!is_pairDatum(datums[0]))
             throw SchemeException::Unexpected_Type("argument of cdr must be pair");
         return Get_Pair(datums[0]).second;
     }
@@ -235,6 +234,136 @@ namespace Primitive
         return make_proper_list(datums);
     }
 
-    
+    Datum predicate_pair(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("pair? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(is_pairDatum(datums[0]));
+    }
 
+    Datum predicate_null(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("null? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_NIL);
+    }
+
+    Datum predicate_list(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("list? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(!divide_proper_list(datums[0]).empty());
+    }
+
+    Datum predicate_not(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("not expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(!(datums[0]));
+    }
+
+    Datum predicate_boolean(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("boolean? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_Boolean);
+    }
+
+    Datum predicate_number(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("number? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(is_numberDatum(datums[0]));
+    }
+
+    Datum predicate_symbol(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("symbol? expects exactly one argument");
+        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_Symbol);
+    }
+
+    Datum predicate_eq(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 2)
+            throw SchemeException::Unexpected_Type("eq? expects exactly two arguments");
+
+        if (datums[0].getType() != datums[1].getType())
+            return make_datum<bool, Datum_Type::D_Boolean>(false);
+
+        switch (datums[0].getType())
+        {
+        case Datum_Type::D_Integer:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<IntegerDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<IntegerDatum>(datums[1].base)->value);
+        case Datum_Type::D_Boolean:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<BooleanDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<BooleanDatum>(datums[1].base)->value);
+        case Datum_Type::D_Symbol:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<SymbolDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<SymbolDatum>(datums[1].base)->value);
+
+        default:
+            return make_datum<bool, Datum_Type::D_Boolean>(datums[0].get() == datums[1].get());
+        }
+    }
+
+    Datum predicate_equal(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 2)
+            throw SchemeException::Unexpected_Type("equal? expects exactly two arguments");
+
+        if (is_numberDatums(datums))
+            return compare_equal(datums);
+
+        if (datums[0].getType() != datums[1].getType())
+            return make_datum<bool, Datum_Type::D_Boolean>(false);
+
+        switch (datums[0].getType())
+        {
+        case Datum_Type::D_Integer:
+        case Datum_Type::D_Rational:
+            return compare_equal(datums);
+        case Datum_Type::D_Boolean:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<BooleanDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<BooleanDatum>(datums[1].base)->value);
+        case Datum_Type::D_Symbol:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<SymbolDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<SymbolDatum>(datums[1].base)->value);
+        case Datum_Type::D_String:
+            return make_datum<bool, Datum_Type::D_Boolean>(
+                std::static_pointer_cast<StringDatum>(datums[0].base)->value ==
+                std::static_pointer_cast<StringDatum>(datums[1].base)->value);
+        case Datum_Type::D_Pair:
+        {
+            auto [car0, cdr0] = std::static_pointer_cast<PairDatum>(datums[0].base)->value;
+            auto [car1, cdr1] = std::static_pointer_cast<PairDatum>(datums[1].base)->value;
+            return make_datum<bool, Datum_Type::D_Boolean>(predicate_equal(std::vector<Datum>{car0, car1}) &&
+                                                           predicate_equal(std::vector<Datum>{cdr0, cdr1}));
+        }
+        default:
+            return make_datum<bool, Datum_Type::D_Boolean>(datums[0].get() == datums[1].get());
+        }
+    }
+
+    Datum output_write(const std::vector<Datum> &datums)
+    {
+        if (datums.size() != 1)
+            throw SchemeException::Unexpected_Type("write expects exactly one argument");
+        datums[0]->write(std::cout);
+        return Datum(std::make_shared<VoidDatum>());
+    }
+
+    Datum output_newline(const std::vector<Datum> &datums)
+    {
+        if (!datums.empty())
+            throw SchemeException::Unexpected_Type("newline expects exactly no argument");
+        std::cout<<'\n';
+        return Datum(std::make_shared<VoidDatum>());
+    }
 }

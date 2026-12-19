@@ -25,7 +25,7 @@ namespace Frame
         void add_alias(const std::string &, const std::string &);
     };
 
-    struct Env
+    struct Env: public std::enable_shared_from_this<Env>
     {
         std::shared_ptr<Env> parent;
         std::vector<Datum_Utility::Datum> local_vars;//存储变量对应的值

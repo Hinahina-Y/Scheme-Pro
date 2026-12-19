@@ -100,9 +100,10 @@ namespace Datum_Utility
     Datum make_pairDatum(Datum ,Datum );
     Datum make_rationalDatum(std::pair<int,int>);
     Datum make_symbolDatum(std::string );
-    Datum make_lambdaExpression(Datum parament,Datum expression);
+    Datum make_lambdaExpression(Datum ,Datum );
 
-    Datum make_proper_list(const std::vector<Datum> &proper_list);
+    Datum make_proper_list(const std::vector<Datum> &);
+    std::vector<Datum> divide_proper_list(const Datum &);//并非proper list的时候会返回空vector
 
     std::string Get_Symbol(const Datum&);
     std::pair<Datum, Datum> Get_Pair(const Datum&);

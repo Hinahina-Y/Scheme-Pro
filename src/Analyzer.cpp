@@ -44,18 +44,11 @@ namespace Analyzer
             return -1;
         }
 
-        // 把 proper list 拆成元素；末尾不是 NIL 就报错。
+        // 得到proper list 所有的元素；末尾不是 NIL 就报错。
         std::vector<Datum> proper_list_elements(const Datum &list)
         {
-            std::vector<Datum> elements;
-            Datum current = list;
-            while (current.getType() == Datum_Type::D_Pair)
-            {
-                auto [car, cdr] = Datum_Utility::Get_Pair(current);
-                elements.push_back(car);
-                current = cdr;
-            }
-            if (current.getType() != Datum_Type::D_NIL)
+            auto elements=Datum_Utility::divide_proper_list(list);
+            if (elements.empty())
                 analyzer_error("Improper list in expression");
             return elements;
         }

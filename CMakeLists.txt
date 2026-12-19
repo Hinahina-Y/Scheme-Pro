@@ -7,7 +7,9 @@ set(CMAKE_CXX_STANDARD 23)
 add_library(UTILITY 
         src/Exception.cpp
         src/Frame.cpp
-        src/Datum.cpp)
+        src/Datum.cpp
+        src/Utility.cpp
+        src/Primitive.cpp)
 target_include_directories(UTILITY PUBLIC include)
 
 add_library(SCHEME_LIB 

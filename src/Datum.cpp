@@ -122,6 +122,21 @@ namespace Datum_Utility
         return result;
     }
 
+    std::vector<Datum> divide_proper_list(const Datum &list)
+    {
+        std::vector<Datum> datums;
+        Datum current = list;
+        while (current.getType() == Datum_Type::D_Pair)
+        {
+            auto [car, cdr] = Datum_Utility::Get_Pair(current);
+            datums.push_back(car);
+            current = cdr;
+        }
+        if (current.getType() != Datum_Type::D_NIL)
+            return std::vector<Datum>();
+        return datums;
+    }
+
     Datum::operator bool() const
     {
         return getType() != Datum_Type::D_Boolean || std::static_pointer_cast<BooleanDatum>(base)->value;
