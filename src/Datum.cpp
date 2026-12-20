@@ -16,6 +16,12 @@ namespace Datum_Utility
     DatumBase &Datum::operator*() const { return *base; }
     DatumBase *Datum::get() const { return base.get(); }
     Datum_Type Datum::getType() const { return base->getType(); }
+
+    Datum::operator bool() const
+    {
+        return getType() != Datum_Type::D_Boolean || std::static_pointer_cast<BooleanDatum>(base)->value;
+    }
+
     template <>
     void BooleanDatum::write(std::ostream &out) const
     {
@@ -85,6 +91,7 @@ namespace Datum_Utility
         out << "()";
     }
 
+
     Datum make_pairDatum(Datum car, Datum cdr) // 一个简单的包装函数，包装pair
     {
         return make_datum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({car, cdr});
@@ -100,9 +107,19 @@ namespace Datum_Utility
         return make_datum<std::string, Datum_Type::D_Symbol>(s);
     }
 
-    Datum make_lambdaExpression(Datum parament, Datum expression) // 包装成lambda表达式
+    Datum make_boolDatum(bool value)
+    {
+        return make_datum<bool,Datum_Type::D_Boolean>(value);
+    }
+
+    Datum make_lambdaExpression(Datum parament, Datum expression) // 包装成lambda表达式.这里的expression默认是一个proper list
     {
         return make_pairDatum(make_symbolDatum("lambda"), make_pairDatum(parament, expression));
+    }
+
+    Datum make_setExpression(Datum variant, Datum value)
+    {
+        return make_proper_list({make_symbolDatum("set!"),variant,value});
     }
 
     std::string get_symbol(const Datum &datum)
@@ -115,11 +132,11 @@ namespace Datum_Utility
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
 
-    Datum make_proper_list(const std::vector<Datum> &proper_list)
+    Datum make_proper_list(const std::vector<Datum> &proper_list,size_t start_index)
     {
-        Datum result = Datum_Utility::NilAccessor::nil_datum();
-        for (auto it = proper_list.rbegin(); it != proper_list.rend(); ++it)
-            result = Datum_Utility::make_pairDatum(*it, result);
+        Datum result = NilAccessor::nil_datum();
+        for (size_t i=proper_list.size();i>start_index;i--)
+            result = make_pairDatum(proper_list[i-1], result);
         return result;
     }
 
@@ -138,8 +155,8 @@ namespace Datum_Utility
         return datums;
     }
 
-    Datum::operator bool() const
+    bool equal_to_symbol(const Datum& datum,const std::string& symbol_name)
     {
-        return getType() != Datum_Type::D_Boolean || std::static_pointer_cast<BooleanDatum>(base)->value;
+        return datum.getType()==Datum_Type::D_Symbol&&get_symbol(datum)==symbol_name;
     }
 }

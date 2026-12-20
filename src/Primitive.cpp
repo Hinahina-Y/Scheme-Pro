@@ -135,9 +135,9 @@ namespace Primitive
         for (size_t index = 1; index < datums.size(); index++)
         {
             if (!(num == get_rationalNumber(datums[index])))
-                return make_datum<bool, Datum_Type::D_Boolean>(false);
+                return make_boolDatum(false);
         }
-        return make_datum<bool, Datum_Type::D_Boolean>(true);
+        return make_boolDatum(true);
     }
 
     Datum compare_lesser(const std::vector<Datum> &datums)
@@ -151,10 +151,10 @@ namespace Primitive
         for (size_t index = 1; index < datums.size(); index++)
         {
             if (!(num < get_rationalNumber(datums[index])))
-                return make_datum<bool, Datum_Type::D_Boolean>(false);
+                return make_boolDatum(false);
             num = get_rationalNumber(datums[index]);
         }
-        return make_datum<bool, Datum_Type::D_Boolean>(true);
+        return make_boolDatum(true);
     }
 
     Datum compare_greater(const std::vector<Datum> &datums)
@@ -168,10 +168,10 @@ namespace Primitive
         for (size_t index = 1; index < datums.size(); index++)
         {
             if (!(num > get_rationalNumber(datums[index])))
-                return make_datum<bool, Datum_Type::D_Boolean>(false);
+                return make_boolDatum(false);
             num = get_rationalNumber(datums[index]);
         }
-        return make_datum<bool, Datum_Type::D_Boolean>(true);
+        return make_boolDatum(true);
     }
 
     Datum compare_nogreater(const std::vector<Datum> &datums)
@@ -185,10 +185,10 @@ namespace Primitive
         for (size_t index = 1; index < datums.size(); index++)
         {
             if (!(num <= get_rationalNumber(datums[index])))
-                return make_datum<bool, Datum_Type::D_Boolean>(false);
+                return make_boolDatum(false);
             num = get_rationalNumber(datums[index]);
         }
-        return make_datum<bool, Datum_Type::D_Boolean>(true);
+        return make_boolDatum(true);
     }
 
     Datum compare_nolesser(const std::vector<Datum> &datums)
@@ -202,10 +202,10 @@ namespace Primitive
         for (size_t index = 1; index < datums.size(); index++)
         {
             if (!(num >= get_rationalNumber(datums[index])))
-                return make_datum<bool, Datum_Type::D_Boolean>(false);
+                return make_boolDatum(false);
             num = get_rationalNumber(datums[index]);
         }
-        return make_datum<bool, Datum_Type::D_Boolean>(true);
+        return make_boolDatum(true);
     }
 
     Datum list_cons(const std::vector<Datum> &datums)
@@ -242,49 +242,49 @@ namespace Primitive
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("pair? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(is_pairDatum(datums[0]));
+        return make_boolDatum(is_pairDatum(datums[0]));
     }
 
     Datum predicate_null(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("null? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_NIL);
+        return make_boolDatum(datums[0].getType() == Datum_Type::D_NIL);
     }
 
     Datum predicate_list(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("list? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(divide_proper_list(datums[0]).has_value());
+        return make_boolDatum(divide_proper_list(datums[0]).has_value());
     }
 
     Datum predicate_not(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("not expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(!(datums[0]));
+        return make_boolDatum(!(datums[0]));
     }
 
     Datum predicate_boolean(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("boolean? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_Boolean);
+        return make_boolDatum(datums[0].getType() == Datum_Type::D_Boolean);
     }
 
     Datum predicate_number(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("number? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(is_numberDatum(datums[0]));
+        return make_boolDatum(is_numberDatum(datums[0]));
     }
 
     Datum predicate_symbol(const std::vector<Datum> &datums)
     {
         if (datums.size() != 1)
             throw SchemeException::Unexpected_Type("symbol? expects exactly one argument");
-        return make_datum<bool, Datum_Type::D_Boolean>(datums[0].getType() == Datum_Type::D_Symbol);
+        return make_boolDatum(datums[0].getType() == Datum_Type::D_Symbol);
     }
 
     Datum predicate_eq(const std::vector<Datum> &datums)
@@ -293,25 +293,25 @@ namespace Primitive
             throw SchemeException::Unexpected_Type("eq? expects exactly two arguments");
 
         if (datums[0].getType() != datums[1].getType())
-            return make_datum<bool, Datum_Type::D_Boolean>(false);
+            return make_boolDatum(false);
 
         switch (datums[0].getType())
         {
         case Datum_Type::D_Integer:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<IntegerDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<IntegerDatum>(datums[1].base)->value);
         case Datum_Type::D_Boolean:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<BooleanDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<BooleanDatum>(datums[1].base)->value);
         case Datum_Type::D_Symbol:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<SymbolDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<SymbolDatum>(datums[1].base)->value);
 
         default:
-            return make_datum<bool, Datum_Type::D_Boolean>(datums[0].get() == datums[1].get());
+            return make_boolDatum(datums[0].get() == datums[1].get());
         }
     }
 
@@ -324,7 +324,7 @@ namespace Primitive
             return compare_equal(datums);
 
         if (datums[0].getType() != datums[1].getType())
-            return make_datum<bool, Datum_Type::D_Boolean>(false);
+            return make_boolDatum(false);
 
         switch (datums[0].getType())
         {
@@ -332,30 +332,30 @@ namespace Primitive
         case Datum_Type::D_Rational:
             return compare_equal(datums);
         case Datum_Type::D_Boolean:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<BooleanDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<BooleanDatum>(datums[1].base)->value);
         case Datum_Type::D_Symbol:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<SymbolDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<SymbolDatum>(datums[1].base)->value);
         case Datum_Type::D_Character:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<CharacterDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<CharacterDatum>(datums[1].base)->value);
         case Datum_Type::D_String:
-            return make_datum<bool, Datum_Type::D_Boolean>(
+            return make_boolDatum(
                 std::static_pointer_cast<StringDatum>(datums[0].base)->value ==
                 std::static_pointer_cast<StringDatum>(datums[1].base)->value);
         case Datum_Type::D_Pair:
         {
             auto [car0, cdr0] = std::static_pointer_cast<PairDatum>(datums[0].base)->value;
             auto [car1, cdr1] = std::static_pointer_cast<PairDatum>(datums[1].base)->value;
-            return make_datum<bool, Datum_Type::D_Boolean>(predicate_equal(std::vector<Datum>{car0, car1}) &&
+            return make_boolDatum(predicate_equal(std::vector<Datum>{car0, car1}) &&
                                                            predicate_equal(std::vector<Datum>{cdr0, cdr1}));
         }
         default:
-            return make_datum<bool, Datum_Type::D_Boolean>(datums[0].get() == datums[1].get());
+            return make_boolDatum(datums[0].get() == datums[1].get());
         }
     }
 

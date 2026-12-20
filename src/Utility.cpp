@@ -6,6 +6,7 @@
 #include <utility>
 #include <stddef.h>
 #include <limits>
+#include <vector>
 
 namespace Math_Utility
 {
@@ -138,5 +139,15 @@ namespace Math_Utility
     bool operator >=(const Rational& a,const Rational& b)
     {
         return a.numerator*b.denominator>=a.denominator*b.numerator;
+    }
+}
+namespace String_Utility
+{
+    int find(const std::string& s,const std::vector<std::string> &v)
+    {
+        auto it=std::find(v.begin(),v.end(),s);
+        if(it==v.end())
+            return -1;
+        return it-v.begin();
     }
 }

@@ -37,4 +37,9 @@ namespace Math_Utility
     bool operator>=(const Rational &a, const Rational &b);
 }
 
+namespace String_Utility
+{
+    int find(const std::string& s,const std::vector<std::string> &v);
+}
+
 #endif

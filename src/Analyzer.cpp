@@ -1,5 +1,6 @@
 #include "Analyzer.h"
 #include "Exception.h"
+#include "Utility.h"
 
 #include <memory>
 #include <optional>
@@ -37,11 +38,7 @@ namespace Analyzer
 
         int find_keyword(const std::string &name)
         {
-            static const std::string keywords[] = {"quote", "if", "begin", "define", "set!", "lambda"};
-            for (int i = 0; i < 6; ++i)
-                if (keywords[i] == name)
-                    return i;
-            return -1;
+            return String_Utility::find(name,{"quote", "if", "begin", "define", "set!", "lambda"});
         }
 
         // 得到proper list 所有的元素；末尾不是 NIL 就报错。
