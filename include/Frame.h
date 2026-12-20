@@ -29,7 +29,6 @@ namespace Frame
     {
         std::shared_ptr<Env> parent;
         std::vector<Datum_Utility::Datum> local_vars;//存储变量对应的值
-        std::unordered_map<std::string, std::string> introduced_aliases;
 
         explicit Env(std::shared_ptr<Env> = {});
         Datum_Utility::Datum get(int depth, int index) const;

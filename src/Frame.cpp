@@ -73,7 +73,7 @@ namespace Frame {
         root->introduced_aliases.insert_or_assign(introduced, original);
     }
 
-    Env::Env(std::shared_ptr<Env> env_parent):parent{env_parent},local_vars{},introduced_aliases{} {};
+    Env::Env(std::shared_ptr<Env> env_parent):parent{env_parent},local_vars{} {};
 
     Datum_Utility::Datum Env::get(int depth, int index) const
     {
