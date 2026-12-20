@@ -4,7 +4,7 @@
 
 namespace Expander
 {
-
+    using namespace Datum_Utility;
     namespace
     {
 
@@ -34,22 +34,27 @@ namespace Expander
     struct Expander::Impl
     {
         // TODO Expander: design persistent macro, definition-section and hygiene state.
-        int64_t global_alias_id = 0;                   // 记录当前可用的顶层别名id,可以相信程序内的别名数不会使其越界
-        int64_t local_alias_id = 0;                    // 非顶层别名id,这些不需要加入 compile environment
-        int64_t added_global_alias_id = 0;             // 当前已经加入的顶层别名id
-        std::unordered_map<std::string, Marco> marcos; // 宏名到宏
+        int64_t global_alias_id = 0;                                   // 记录当前可用的顶层别名id,可以相信程序内的别名数不会使其越界
+        int64_t local_alias_id = 0;                                    // 非顶层别名id,这些不需要加入 compile environment
+        std::vector<std::pair<std::string, std::string>> global_alias; // 所有顶层别名的原名+别名
+        std::unordered_map<std::string, Marco> marcos;                 // 宏名到宏
 
         void define_marco(const std::vector<Datum_Utility::Datum> &);
+        
+        Datum_Utility::Datum expand_let(const std::vector<Datum_Utility::Datum> &);
+        Datum_Utility::Datum expand_letrec(const std::vector<Datum_Utility::Datum> &);
+        Datum_Utility::Datum expand_cond(const std::vector<Datum_Utility::Datum> &);
+
+        Datum_Utility::Datum expand_derived(const std::vector<Datum_Utility::Datum> &);
         Datum_Utility::Datum expand_marco(const std::vector<Datum_Utility::Datum> &);
         Datum_Utility::Datum expand_keyword(const std::vector<Datum_Utility::Datum> &);
-        Datum_Utility::Datum expand_derived(const std::vector<Datum_Utility::Datum> &);
         Datum_Utility::Datum expand(const std::vector<Datum_Utility::Datum> &); // 逐项进行非顶层展开,返回合并的结果
         Datum_Utility::Datum expand(const Datum_Utility::Datum &);              // 进行非顶层展开
     };
 
     void Expander::Impl::define_marco(const std::vector<Datum_Utility::Datum> &datums) // 检查宏定义语句的语法
     {
-        using namespace Datum_Utility;
+
         if (datums.size() != 3)
             throw SchemeException::Expander_Error("define_synatx expects extactly two arguments");
 
@@ -63,7 +68,7 @@ namespace Expander
         marco.marco_name = get_symbol(datums[1]);
 
         if (find_derived(marco.marco_name) != -1 || find_keyword(marco.marco_name) != -1 ||
-            marcos.find(marco.marco_name) != marcos.end() || find_syntaxword(marco.marco_name) == -1)
+            marcos.find(marco.marco_name) == marcos.end() || find_syntaxword(marco.marco_name) == -1)
             throw SchemeException::Expander_Error("Unsupported marco name");
         // 格式检查
         auto define_list = divide_proper_list(datums[2]);
@@ -96,11 +101,12 @@ namespace Expander
 
             marco.rules.push_back({make_proper_list(indentity_expression.value(), 1), rule.value()[1]});
         }
+        // 都合法,则存下宏
+        marcos[marco.marco_name] = marco;
     }
 
     namespace
     {
-        using namespace Datum_Utility;
         std::vector<Datum> make_let_datums(std::pair<Datum, Datum> binding, Datum expression) // 返回let语句
         {
             return {make_symbolDatum("let"), make_proper_list({binding.first, binding.second}), expression};
@@ -108,123 +114,175 @@ namespace Expander
 
     }
 
-    Datum_Utility::Datum Expander::Impl::expand_derived(const std::vector<Datum_Utility::Datum> &datums)
+    Datum_Utility::Datum Expander::Impl::expand_keyword(const std::vector<Datum_Utility::Datum> &datums) // 已知第一个为关键字
     {
-        using namespace Datum_Utility;
+        int keyword_type = find_keyword(get_symbol(datums[0]));
+        std::vector<Datum_Utility::Datum> expand_datums;
+        switch (keyword_type)
+        {
+        case 0:                              // quote
+            return make_proper_list(datums); // 不展开,直接返回
+        case 1:                              // if
+        case 2:                              // begin
+            expand_datums.push_back(datums[0]);
+            for (size_t index = 1; index < datums.size(); index++)
+            {
+                expand_datums.push_back(expand(datums[index]));
+            }
+            return make_proper_list(expand_datums);
+        case 3: // define
+            if (datums.size() < 3)
+                throw SchemeException::Expander_Error("define expects at least one body expression");
+        [[fallthrough]]
+        case 4: // set!
+            if (datums.size() < 3)
+                throw SchemeException::Expander_Error("set! expects a name and a value");
+        [[fallthrough]]
+        case 5: // lambda
+            if (datums.size() < 3)
+                throw SchemeException::Expander_Error("lambda expects at least one body expression");
+            expand_datums.push_back(datums[0]);
+            expand_datums.push_back(datums[1]);
+            for (size_t index = 2; index < datums.size(); index++)
+            {
+                expand_datums.push_back(expand(datums[index]));
+            }
+            return make_proper_list(expand_datums);
 
+        default:
+            break;
+        }
+    }
+
+    Datum_Utility::Datum Expander::Impl::expand_let(const std::vector<Datum_Utility::Datum> &datums)
+    {
+        if (datums.size() < 3)
+            throw SchemeException::Expander_Error("let expects at least two arguments");
+        if (datums[1].getType() != Datum_Type::D_Pair)
+            throw SchemeException::Expander_Error("The argument for let must be pair");
+        // 剩余的不是pair由analyze报错即可
+        auto bindings = divide_proper_list(datums[1]);
+        std::vector<Datum> paraments;
+        std::vector<Datum> arguments;
+        if (!bindings)
+            throw SchemeException::Expander_Error("Illegal form of bindings for let");
+        for (const auto &binding_datum : bindings.value())
+        {
+            if (binding_datum.getType() != Datum_Type::D_Pair)
+                throw SchemeException::Expander_Error("Illegal form of bindings for let");
+            auto binding_pair = divide_proper_list(binding_datum);
+            if (!binding_pair || binding_pair->size() != 2)
+                throw SchemeException::Expander_Error("Illegal form of bindings for let");
+            paraments.push_back(binding_pair.value()[0]);
+            arguments.push_back(binding_pair.value()[1]);
+        }
+
+        return make_pairDatum(
+            make_lambdaExpression(make_proper_list(paraments), make_proper_list(datums, 2)),
+            make_proper_list(arguments));
+    }
+    // 为了避免重复遍历，letrec在形式处理完后直接自行处理，而不是通过let函数展开
+    Datum_Utility::Datum Expander::Impl::expand_letrec(const std::vector<Datum_Utility::Datum> &datums)
+    {
+        if (datums.size() < 3)
+            throw SchemeException::Expander_Error("letrec expects at least two arguments");
+        if (datums[1].getType() != Datum_Type::D_Pair)
+            throw SchemeException::Expander_Error("The argument for letrec must be pair");
+        // 剩余的不是pair由analyze报错即可
+        auto bindings = divide_proper_list(datums[1]);
+        std::vector<Datum> paraments;
+        std::vector<Datum> arguments;
+        if (!bindings)
+            throw SchemeException::Expander_Error("Illegal form of bindings for letrec");
+        for (const auto &binding_datum : bindings.value())
+        {
+            if (binding_datum.getType() != Datum_Type::D_Pair)
+                throw SchemeException::Expander_Error("Illegal form of bindings for let");
+            auto binding_pair = divide_proper_list(binding_datum);
+            if (!binding_pair || binding_pair->size() != 2)
+                throw SchemeException::Expander_Error("Illegal form of bindings for let");
+            paraments.push_back(binding_pair.value()[0]);
+            arguments.push_back(binding_pair.value()[1]);
+        }
+
+        std::vector<Datum> lambda_body;
+        for (size_t index = 0; index < arguments.size(); index++)
+        {
+            lambda_body.push_back(make_setExpression(paraments[index], arguments[index]));
+            arguments[index] = make_boolDatum(false);
+        }
+        for (size_t index = 2; index < datums.size(); index++)
+            lambda_body.push_back(datums[index]);
+
+        return make_pairDatum(
+            make_lambdaExpression(make_proper_list(paraments), make_proper_list(lambda_body)),
+            make_proper_list(arguments));
+    }
+
+    Datum_Utility::Datum Expander::Impl::expand_cond(const std::vector<Datum_Utility::Datum> &datums)
+    {
+        Datum cond_datum = make_proper_list({make_symbolDatum("if"), make_boolDatum(false), make_boolDatum(false)});
+
+        for (size_t index = datums.size() - 1; index > 0; index--)
+        {
+            if (datums[index].getType() != Datum_Type::D_Pair)
+                throw SchemeException::Expander_Error("The argument for cond must be pair");
+            auto clause = divide_proper_list(datums[index]);
+            if (!clause || clause->empty())
+                throw SchemeException::Expander_Error("Illegal form of clause for cond");
+            // else分支
+            if (equal_to_symbol(clause.value()[0], "else"))
+            {
+                if (index + 1 != datums.size())
+                    throw SchemeException::Expander_Error("else for cond must be the last clause");
+                if (clause->size() == 1)
+                    throw SchemeException::Expander_Error("else for cond expects at least one expression");
+                clause.value()[0] = make_symbolDatum("begin");
+                cond_datum = make_proper_list(clause.value());
+                continue;
+            }
+            if (clause->size() == 1) //(test)
+            {
+                auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
+                local_alias_id++;
+                cond_datum = expand_derived(make_let_datums({tmp, clause.value()[0]},
+                                                            make_proper_list({make_symbolDatum("if"), tmp, tmp, cond_datum})));
+                continue;
+            }
+            if (equal_to_symbol(clause.value()[1], "=>")) //(test => proc)
+            {
+                if (clause->size() != 3)
+                    throw SchemeException::Expander_Error("test => for cond expects extactly one arguments");
+                auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
+                local_alias_id++;
+                cond_datum = expand_derived(make_let_datums({tmp, clause.value()[0]},
+                                                            make_proper_list({make_symbolDatum("if"), tmp, make_proper_list({clause.value()[2], tmp}), cond_datum})));
+                continue;
+            }
+            cond_datum = make_pairDatum(make_proper_list({make_symbolDatum("if"), clause.value()[0],
+                                                          make_pairDatum(make_symbolDatum("begin"), make_proper_list(clause.value(), 1))}),
+                                        cond_datum);
+        }
+        return cond_datum;
+    }
+
+    Datum_Utility::Datum Expander::Impl::expand_derived(const std::vector<Datum_Utility::Datum> &datums) // 已知第一个为派生语法
+    {
         int derived_type = find_derived(get_symbol(datums[0]));
         switch (derived_type)
         {
         case 0: // let
         {
-            if (datums.size() < 3)
-                throw SchemeException::Expander_Error("let expects at least two arguments");
-            if (datums[1].getType() != Datum_Type::D_Pair)
-                throw SchemeException::Expander_Error("The argument for let must be pair");
-            // 剩余的不是pair由analyze报错即可
-            auto bindings = divide_proper_list(datums[1]);
-            std::vector<Datum> paraments;
-            std::vector<Datum> arguments;
-            if (!bindings)
-                throw SchemeException::Expander_Error("Illegal form of bindings for let");
-            for (const auto &binding_datum : bindings.value())
-            {
-                if (binding_datum.getType() != Datum_Type::D_Pair)
-                    throw SchemeException::Expander_Error("Illegal form of bindings for let");
-                auto binding_pair = divide_proper_list(binding_datum);
-                if (!binding_pair || binding_pair->size() != 2)
-                    throw SchemeException::Expander_Error("Illegal form of bindings for let");
-                paraments.push_back(binding_pair.value()[0]);
-                arguments.push_back(binding_pair.value()[1]);
-            }
-
-            return make_pairDatum(
-                make_lambdaExpression(make_proper_list(paraments), make_proper_list(datums, 2)),
-                make_proper_list(arguments));
+            return expand_let(datums);
         }
         case 1: // letrec
         {
-            if (datums.size() < 3)
-                throw SchemeException::Expander_Error("letrec expects at least two arguments");
-            if (datums[1].getType() != Datum_Type::D_Pair)
-                throw SchemeException::Expander_Error("The argument for letrec must be pair");
-            // 剩余的不是pair由analyze报错即可
-            auto bindings = divide_proper_list(datums[1]);
-            std::vector<Datum> paraments;
-            std::vector<Datum> arguments;
-            if (!bindings)
-                throw SchemeException::Expander_Error("Illegal form of bindings for letrec");
-            for (const auto &binding_datum : bindings.value())
-            {
-                if (binding_datum.getType() != Datum_Type::D_Pair)
-                    throw SchemeException::Expander_Error("Illegal form of bindings for let");
-                auto binding_pair = divide_proper_list(binding_datum);
-                if (!binding_pair || binding_pair->size() != 2)
-                    throw SchemeException::Expander_Error("Illegal form of bindings for let");
-                paraments.push_back(binding_pair.value()[0]);
-                arguments.push_back(binding_pair.value()[1]);
-            }
-            // 为了避免重复遍历，此处直接处理，而不是通过let形式展开
-            std::vector<Datum> lambda_body;
-            for (size_t index = 0; index < arguments.size(); index++)
-            {
-                lambda_body.push_back(make_setExpression(paraments[index], arguments[index]));
-                arguments[index] = make_boolDatum(false);
-            }
-            for (size_t index = 2; index < datums.size(); index++)
-                lambda_body.push_back(datums[index]);
-
-            return make_pairDatum(
-                make_lambdaExpression(make_proper_list(paraments), make_proper_list(lambda_body)),
-                make_proper_list(arguments));
+            return expand_letrec(datums);
         }
         case 2: // cond
         {
-            Datum cond_datum = make_proper_list({make_symbolDatum("if"), make_boolDatum(false), make_boolDatum(false)});
-
-            for (size_t index = datums.size() - 1; index > 0; index--)
-            {
-                if (datums[index].getType() != Datum_Type::D_Pair)
-                    throw SchemeException::Expander_Error("The argument for cond must be pair");
-                auto clause = divide_proper_list(datums[index]);
-                if (!clause || clause->empty())
-                    throw SchemeException::Expander_Error("Illegal form of clause for cond");
-                // else分支
-                if (equal_to_symbol(clause.value()[0], "else"))
-                {
-                    if (index + 1 != datums.size())
-                        throw SchemeException::Expander_Error("else for cond must be the last clause");
-                    if (clause->size() == 1)
-                        throw SchemeException::Expander_Error("else for cond expects at least one expression");
-                    clause.value()[0] = make_symbolDatum("begin");
-                    cond_datum = make_proper_list(clause.value());
-                    continue;
-                }
-                if (clause->size() == 1) //(test)
-                {
-                    auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
-                    local_alias_id++;
-                    cond_datum = expand_derived(make_let_datums({tmp, clause.value()[0]},
-                                                                make_proper_list({make_symbolDatum("if"), tmp, tmp, cond_datum})));
-                    continue;
-                }
-                if (equal_to_symbol(clause.value()[1], "=>")) //(test => proc)
-                {
-                    if (clause->size() != 3)
-                        throw SchemeException::Expander_Error("test => for cond expects extactly one arguments");
-                    auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
-                    local_alias_id++;
-                    cond_datum = expand_derived(make_let_datums({tmp, clause.value()[0]},
-                                                                make_proper_list({make_symbolDatum("if"), tmp, make_proper_list({clause.value()[2], tmp}), cond_datum})));
-                    continue;
-                }
-                cond_datum = make_pairDatum(make_proper_list({make_symbolDatum("if"), clause.value()[0],
-                                                              make_pairDatum(make_symbolDatum("begin"), make_proper_list(clause.value(), 1))}),
-                                            cond_datum);
-            }
-            return cond_datum;
+            return expand_cond(datums);
         }
-
         case 3: // and
         {
             if (datums.size() == 1)
@@ -236,8 +294,8 @@ namespace Expander
             {
                 auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
                 local_alias_id++;
-                and_datum = expand_derived(make_let_datums({tmp, datums[index]},
-                                                           make_proper_list({make_symbolDatum("if"), tmp, and_datum,tmp })));
+                and_datum = expand_let(make_let_datums({tmp, datums[index]},
+                                                           make_proper_list({make_symbolDatum("if"), tmp, and_datum, tmp})));
             }
             return and_datum;
         }
@@ -252,7 +310,7 @@ namespace Expander
             {
                 auto tmp = make_symbolDatum("#tmp#" + std::to_string(local_alias_id));
                 local_alias_id++;
-                or_datum = expand_derived(make_let_datums({tmp, datums[index]},
+                or_datum = expand_let(make_let_datums({tmp, datums[index]},
                                                           make_proper_list({make_symbolDatum("if"), tmp, tmp, or_datum})));
             }
             return or_datum;
@@ -260,6 +318,40 @@ namespace Expander
         default:
             break;
         }
+    }
+
+    Datum_Utility::Datum Expander::Impl::expand(const std::vector<Datum_Utility::Datum> &datums) // 逐项进行非顶层展开,返回合并的结果
+    {
+        std::vector<Datum_Utility::Datum> expand_datums;
+        for(const auto& datum:datums)
+        {
+            expand_datums.push_back(expand(datum));
+        }
+        return make_proper_list(expand_datums);
+    }
+
+    Datum_Utility::Datum Expander::Impl::expand(const Datum_Utility::Datum &datum) // 进行非顶层展开
+    {
+        if (datum.getType() != Datum_Type::D_Pair)
+            return datum;
+        auto datums = divide_proper_list(datum);
+        if (!datums || (datums.value().empty()))
+            return datum;
+
+        if (datums.value()[0].getType() == Datum_Type::D_Symbol)
+        {
+            std::string symbol_name = get_symbol(datums.value()[0]);
+            if (marcos.find(symbol_name) != marcos.end())
+                return expand_marco(datums.value());
+            if (find_keyword(symbol_name) != -1)
+                return expand_keyword(datums.value());
+            if (find_derived(symbol_name) != -1)
+                return expand_derived(datums.value());
+            return expand(datum);
+        }
+        else if (datums.value()[0].getType() == Datum_Type::D_Pair)
+            return expand(datums.value());
+        return datum;
     }
 
     Expander::Expander() : impl_(std::make_unique<Impl>()) {}
@@ -272,7 +364,6 @@ namespace Expander
     {
         // TODO Expander: use impl_ to expand one datum or record a macro definition.
         // Default pass-through lets core-only INTEGRATION tests run before Subtask 5.
-        using namespace Datum_Utility;
 
         if (datum.getType() != Datum_Type::D_Pair)
             return datum;
@@ -301,8 +392,16 @@ namespace Expander
         return datum;
     }
 
-    void Expander::register_aliases(Frame::CompileEnv &) const
+    void Expander::register_aliases(Frame::CompileEnv &compile_environment) const
     {
         // TODO Expander: register definition-site aliases from impl_ in the compile environment.
+        for (int index = impl_->global_alias_id; index >= 0; index--)
+        {
+            if (compile_environment.resolve(impl_->global_alias[index].first) == std::make_pair(-1, -1))
+            {
+                break;
+            }
+            compile_environment.add_alias(impl_->global_alias[index].first, impl_->global_alias[index].second);
+        }
     }
 }
