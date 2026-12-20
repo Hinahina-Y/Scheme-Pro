@@ -63,7 +63,7 @@ namespace Analyzer
 
             if (formals.getType() == Datum_Type::D_Symbol)
             {
-                result.rest_parameter = Datum_Utility::Get_Symbol(formals);
+                result.rest_parameter = Datum_Utility::get_symbol(formals);
                 return result;
             }
 
@@ -73,15 +73,15 @@ namespace Analyzer
             Datum current = formals;
             while (current.getType() == Datum_Type::D_Pair)
             {
-                auto [car, cdr] = Datum_Utility::Get_Pair(current);
+                auto [car, cdr] = Datum_Utility::get_pair(current);
                 if (car.getType() != Datum_Type::D_Symbol)
                     analyzer_error("Lambda parameter must be a symbol");
-                result.parameters.push_back(Datum_Utility::Get_Symbol(car));
+                result.parameters.push_back(Datum_Utility::get_symbol(car));
                 current = cdr;
             }
 
             if (current.getType() == Datum_Type::D_Symbol)
-                result.rest_parameter = Datum_Utility::Get_Symbol(current);
+                result.rest_parameter = Datum_Utility::get_symbol(current);
             else if (current.getType() != Datum_Type::D_NIL)
                 analyzer_error("Illegal dotted tail in lambda formals");
 
@@ -174,13 +174,13 @@ namespace Analyzer
                 if (target.getType() == Datum_Type::D_Pair)
                 {
                     // 函数简写
-                    auto [target_head, target_tail] = Datum_Utility::Get_Pair(target);
+                    auto [target_head, target_tail] = Datum_Utility::get_pair(target);
                     if (target_head.getType() != Datum_Type::D_Symbol)
                         analyzer_error("Illegal function name in define");
                     if (args.size() < 2)
                         analyzer_error("define function expects at least one body expression");
 
-                    name = Datum_Utility::Get_Symbol(target_head);
+                    name = Datum_Utility::get_symbol(target_head);
                     std::vector<Datum> body_datums(args.begin() + 1, args.end());
                     initializer = Datum_Utility::make_lambdaExpression(
                         target_tail, make_proper_list(body_datums));
@@ -191,7 +191,7 @@ namespace Analyzer
                         analyzer_error("Illegal name in define");
                     if (args.size() != 2)
                         analyzer_error("define expects exactly one initializer");
-                    name = Datum_Utility::Get_Symbol(target);
+                    name = Datum_Utility::get_symbol(target);
                     initializer = args[1];
                 }
 
@@ -218,7 +218,7 @@ namespace Analyzer
                 if (args[0].getType() != Datum_Type::D_Symbol)
                     analyzer_error("Illegal name in set!");
 
-                const std::string name = Datum_Utility::Get_Symbol(args[0]);
+                const std::string name = Datum_Utility::get_symbol(args[0]);
                 const std::pair<int, int> address = environment.resolve(name);
                 if (address == std::pair<int, int>{-1, -1})
                     analyzer_error("Undefined variable in set!");
@@ -255,7 +255,7 @@ namespace Analyzer
 
             case Datum_Type::D_Symbol:
             {
-                const std::string name = Datum_Utility::Get_Symbol(datum);
+                const std::string name = Datum_Utility::get_symbol(datum);
                 const std::pair<int, int> address = environment.resolve(name);
                 if (address == std::pair<int, int>{-1, -1})
                     analyzer_error("Undefined variable: " + name);
@@ -264,12 +264,12 @@ namespace Analyzer
 
             case Datum_Type::D_Pair:
             {
-                auto [head, tail] = Datum_Utility::Get_Pair(datum);
+                auto [head, tail] = Datum_Utility::get_pair(datum);
 
                 // 只有列表头部是核心关键字时才是特殊形式。
                 if (head.getType() == Datum_Type::D_Symbol)
                 {
-                    const std::string name = Datum_Utility::Get_Symbol(head);
+                    const std::string name = Datum_Utility::get_symbol(head);
                     const int keyword = find_keyword(name);
                     if (keyword != -1)
                     {

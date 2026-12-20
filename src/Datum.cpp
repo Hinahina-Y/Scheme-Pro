@@ -105,12 +105,12 @@ namespace Datum_Utility
         return make_pairDatum(make_symbolDatum("lambda"), make_pairDatum(parament, expression));
     }
 
-    std::string Get_Symbol(const Datum &datum)
+    std::string get_symbol(const Datum &datum)
     {
         return std::static_pointer_cast<SymbolDatum>(datum.base)->value;
     }
 
-    std::pair<Datum, Datum> Get_Pair(const Datum &datum)
+    std::pair<Datum, Datum> get_pair(const Datum &datum)
     {
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
@@ -129,7 +129,7 @@ namespace Datum_Utility
         Datum current = list;
         while (current.getType() == Datum_Type::D_Pair)
         {
-            auto [car, cdr] = Datum_Utility::Get_Pair(current);
+            auto [car, cdr] = Datum_Utility::get_pair(current);
             datums.push_back(car);
             current = cdr;
         }

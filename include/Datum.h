@@ -107,8 +107,8 @@ namespace Datum_Utility
     Datum make_proper_list(const std::vector<Datum> &);
     std::optional<std::vector<Datum>> divide_proper_list(const Datum &);//并非proper list的时候会返回空vector
 
-    std::string Get_Symbol(const Datum&);
-    std::pair<Datum, Datum> Get_Pair(const Datum&);
+    std::string get_symbol(const Datum&);
+    std::pair<Datum, Datum> get_pair(const Datum&);
 
 }
 #endif //SCHEME_PRO_DATUM_H

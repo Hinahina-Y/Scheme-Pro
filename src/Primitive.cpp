@@ -221,7 +221,7 @@ namespace Primitive
             throw SchemeException::Unexpected_Type("car expects exactly one argument");
         if (!is_pairDatum(datums[0]))
             throw SchemeException::Unexpected_Type("argument of car must be pair");
-        return Get_Pair(datums[0]).first;
+        return get_pair(datums[0]).first;
     }
 
     Datum list_cdr(const std::vector<Datum> &datums)
@@ -230,7 +230,7 @@ namespace Primitive
             throw SchemeException::Unexpected_Type("cdr expects exactly one argument");
         if (!is_pairDatum(datums[0]))
             throw SchemeException::Unexpected_Type("argument of cdr must be pair");
-        return Get_Pair(datums[0]).second;
+        return get_pair(datums[0]).second;
     }
 
     Datum list_list(const std::vector<Datum> &datums)
