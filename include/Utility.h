@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <stddef.h>
 #include <utility>
+#include <string>
+#include <vector>
 
 namespace Math_Utility
 {
@@ -15,7 +17,7 @@ namespace Math_Utility
     bool isInt(int64_t num, bool negetive); // 更精确的处理int范围
     bool isInt(int64_t num);                // 对已经有正负的判断
 
-    struct Rational//分子/分母的有理数,能存中间量.分母要求>0
+    struct Rational // 分子/分母的有理数,能存中间量.分母要求>0
     {
         int64_t numerator;
         int64_t denominator;
@@ -39,7 +41,7 @@ namespace Math_Utility
 
 namespace String_Utility
 {
-    int find(const std::string& s,const std::vector<std::string> &v);
+    int find(const std::string &s, const std::vector<std::string> &v);
 }
 
 #endif

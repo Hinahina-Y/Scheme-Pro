@@ -154,6 +154,7 @@ namespace Datum_Utility
             return std::nullopt;
         return datums;
     }
+    
 
     bool equal_to_symbol(const Datum& datum,const std::string& symbol_name)
     {

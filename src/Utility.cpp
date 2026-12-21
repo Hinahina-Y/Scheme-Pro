@@ -6,7 +6,6 @@
 #include <utility>
 #include <stddef.h>
 #include <limits>
-#include <vector>
 
 namespace Math_Utility
 {

@@ -16,6 +16,7 @@ add_library(SCHEME_LIB
         src/Reader.cpp
         src/Analyzer.cpp
         src/Evaluator.cpp
+        src/Marco.cpp
         src/Expander.cpp)
 target_link_libraries(SCHEME_LIB PUBLIC UTILITY)
 
