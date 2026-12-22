@@ -1,6 +1,7 @@
 #include "Analyzer.h"
 #include "Exception.h"
 #include "Utility.h"
+#include "Formal.h"
 
 #include <memory>
 #include <optional>
@@ -18,78 +19,27 @@ namespace AST
     ASTNodeBase *ASTNode::get() const { return root.get(); }
 }
 
+using Datum = Datum_Utility::Datum;
+using Datum_Type = Datum_Utility::Datum_Type;
+using namespace Formal;
+
 namespace Analyzer
 {
-    using Datum = Datum_Utility::Datum;
-    using Datum_Type = Datum_Utility::Datum_Type;
 
     namespace
     {
-        struct Formals
-        {
-            std::vector<std::string> parameters;
-            std::optional<std::string> rest_parameter;
-        };
-
-        [[noreturn]] void analyzer_error(const std::string &message)
-        {
-            throw SchemeException::Incorrect_Form(message, SchemeException::Position::Analyzer);
-        }
-
         int find_keyword(const std::string &name)
         {
-            return String_Utility::find(name,{"quote", "if", "begin", "define", "set!", "lambda"});
+            return String_Utility::find(name, {"quote", "if", "begin", "define", "set!", "lambda"});
         }
 
         // 得到proper list 所有的元素；末尾不是 NIL 就报错。
         std::vector<Datum> proper_list_elements(const Datum &list)
         {
-            auto elements=Datum_Utility::divide_proper_list(list);
+            auto elements = Datum_Utility::divide_proper_list(list);
             if (!elements.has_value())
                 analyzer_error("Improper list in expression");
             return *elements;
-        }
-
-        // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。
-        Formals parse_formals(const Datum &formals)
-        {
-            Formals result;
-
-            if (formals.getType() == Datum_Type::D_NIL)
-                return result;
-
-            if (formals.getType() == Datum_Type::D_Symbol)
-            {
-                result.rest_parameter = Datum_Utility::get_symbol(formals);
-                return result;
-            }
-
-            if (formals.getType() != Datum_Type::D_Pair)
-                analyzer_error("Illegal lambda formals");
-
-            Datum current = formals;
-            while (current.getType() == Datum_Type::D_Pair)
-            {
-                auto [car, cdr] = Datum_Utility::get_pair(current);
-                if (car.getType() != Datum_Type::D_Symbol)
-                    analyzer_error("Lambda parameter must be a symbol");
-                result.parameters.push_back(Datum_Utility::get_symbol(car));
-                current = cdr;
-            }
-
-            if (current.getType() == Datum_Type::D_Symbol)
-                result.rest_parameter = Datum_Utility::get_symbol(current);
-            else if (current.getType() != Datum_Type::D_NIL)
-                analyzer_error("Illegal dotted tail in lambda formals");
-
-            std::unordered_set<std::string> seen;
-            for (const auto &parameter : result.parameters)
-                if (!seen.insert(parameter).second)
-                    throw SchemeException::Double_Definition("Duplicate lambda parameter", SchemeException::Position::Analyzer);
-            if (result.rest_parameter && !seen.insert(*result.rest_parameter).second)
-                throw SchemeException::Double_Definition("Duplicate lambda rest parameter", SchemeException::Position::Analyzer);
-
-            return result;
         }
 
         AST::ASTNode analyze_impl(const Datum &datum, Frame::CompileEnv &environment, bool top_level);

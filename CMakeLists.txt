@@ -8,6 +8,7 @@ add_library(UTILITY
         src/Exception.cpp
         src/Frame.cpp
         src/Datum.cpp
+        src/Formal.cpp
         src/Utility.cpp
         src/Primitive.cpp)
 target_include_directories(UTILITY PUBLIC include)
