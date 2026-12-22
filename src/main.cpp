@@ -1,4 +1,5 @@
 #include "Reader.h"
+#include "Expander.h"
 #include "Analyzer.h"
 #include "Evaluator.h"
 #include "Exception.h"
@@ -57,6 +58,8 @@ int main()
     // 创建 CompileEnv 和运行时全局环境
     Frame::CompileEnv compile_environment;
     auto env_ptr = Evaluator::make_global_environment(compile_environment);
+    // 创造持久的expander
+    Expander::Expander expander;
 
     Reader::CharStream input(std::cin);
 
@@ -73,6 +76,11 @@ int main()
         try
         {
             auto datum = Reader::read_datum(input);
+            auto expand_datum = expander.expand_top_level(datum);
+            if (!expand_datum)
+                continue;
+            expander.register_aliases(compile_environment);
+            datum = expand_datum.value();
             auto ast_node = Analyzer::analyze(datum, compile_environment);
             auto result = Evaluator::evaluate(*ast_node, *env_ptr, false);
             if (result.getType() != Datum_Utility::Datum_Type::D_Void)

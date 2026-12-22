@@ -17,6 +17,7 @@ namespace Expander
         std::vector<std::string> global_alias;                    // 所有顶层别名的本名
         std::unordered_map<std::string, size_t> global_alias_map; // 便于通过名字查询别名
         std::unordered_map<std::string, Marco> marcos;            // 宏名到宏
+        bool in_definition_section = true;
 
         std::string get_global_alias(int64_t alias_id);
 
@@ -26,7 +27,7 @@ namespace Expander
         Datum_Utility::Datum expand_letrec(const std::vector<Datum> &);
         Datum_Utility::Datum expand_cond(const std::vector<Datum> &);
 
-        std::pair<std::vector<Datum>, size_t> expand_template(const Datum &, const Marco_Instantiation &, size_t);
+        Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &, std::vector<size_t> &);
         Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &);
 
         Datum_Utility::Datum expand_derived(const std::vector<Datum> &);
@@ -55,51 +56,66 @@ namespace Expander
 
         std::vector<Datum> make_let_datums(std::pair<Datum, Datum> binding, Datum expression) // 返回let语句
         {
-            return {make_symbolDatum("let"), make_proper_list({binding.first, binding.second}), expression};
+            return {make_symbolDatum("let"), make_proper_list({make_proper_list({binding.first, binding.second})}), expression};
         }
 
-        std::vector<Datum> list_proper_lists(const std::vector<std::pair<std::vector<Datum>, size_t>> &elements)
+        Datum value_at_path(Datum value, const std::vector<size_t> &path)
         {
-            int def_depth = -1, def_length;
-            for (const auto &[datums, depth] : elements)
+            for (const auto &index : path)
             {
-                if (def_depth == -1)
-                    if (depth != 0)
-                    {
-                        def_depth = depth;
-                        def_length = datums.size();
-                    }
-                if (depth != 0 && depth != def_depth)
-                    throw SchemeException::Expander_Error("Different depths for one ... for template");
+                auto list = divide_proper_list(value);
+                if (!list || index >= list->size())
+                    throw SchemeException::Expander_Error("Illegal path for template");
+                value = list->at(index);
             }
-            std::vector<Datum> proper_lists;
-            std::vector<Datum> list;
-            for (size_t l = 0; l < def_length; l++)
-            {
-                list.clear();
-                for (size_t index = 0; index < elements.size(); index++)
-                    list.push_back((elements[index].second != 0)?(elements[index].first[l]):(elements[index].first[0]));
-                proper_lists.push_back(make_proper_list(list));
-            }
-            return proper_lists;
+            return value;
         }
 
-        std::vector<Datum> list_pairs(const std::pair<std::vector<Datum>, size_t> &car, const std::pair<std::vector<Datum>, size_t> &cdr)
+        void collect_identifiers(const Datum &datum, const Marco_Instantiation &instantiation, std::vector<std::string> &names)
         {
-            int def_length;
-            if (car.second != 0)
+            if (datum.getType() == Datum_Type::D_Symbol)
             {
-                def_length = car.first.size();
-                if (cdr.second != 0 && cdr.second != def_length)
-                    throw SchemeException::Expander_Error("Different depths for one ... for template");
+                std::string name = get_symbol(datum);
+                if (instantiation.identifiers.find(name) != instantiation.identifiers.end())
+                    names.push_back(name);
+                return;
             }
-            else
-                def_length = car.first.size();
-            std::vector<Datum> pairs;
-            for (size_t l = 0; l < def_length; l++)
-                pairs.push_back(make_proper_list({(car.second != 0) ? (car.first[l]) : (car.first[0]),
-                                                         (cdr.second != 0) ? (cdr.first[l]) : (cdr.first[0])}));
-            return pairs;
+            if (datum.getType() == Datum_Type::D_Pair)
+            {
+                auto [car, cdr] = get_pair(datum);
+                collect_identifiers(car, instantiation, names);
+                collect_identifiers(cdr, instantiation, names);
+            }
+        }
+
+        size_t repeat_count(const Datum &datum, const Marco_Instantiation &instantiation, const std::vector<size_t> &path)
+        {
+            std::vector<std::string> names;
+            collect_identifiers(datum, instantiation, names);
+
+            bool found = false;
+            size_t count = 0;
+            for (const auto &name : names)
+            {
+                auto [value, depth] = instantiation.identifiers.at(name);
+                if (depth == 0)
+                    continue;
+                if (depth <= path.size())
+                    throw SchemeException::Expander_Error("Illegal depth for template");
+                auto list = divide_proper_list(value_at_path(value, path));
+                if (!list)
+                    throw SchemeException::Expander_Error("Illegal repeat count for template");
+                if (!found)
+                {
+                    found = true;
+                    count = list->size();
+                }
+                else if (count != list->size())
+                    throw SchemeException::Expander_Error("Different repeat counts for template");
+            }
+            if (!found)
+                throw SchemeException::Expander_Error("No repeat variable for template");
+            return count;
         }
 
     }
@@ -133,7 +149,7 @@ namespace Expander
             throw SchemeException::Expander_Error("Syntax-rules expects at least three arguments");
         if (!equal_to_symbol(define_list.value()[0], "syntax-rules"))
             throw SchemeException::Expander_Error("Illegal form of syntax-rules");
-        for (size_t index = 1; index < define_list.value().size(); index++)
+        for (size_t index = 2; index < define_list.value().size(); index++)
             if (define_list->at(index).getType() != Datum_Type::D_Pair)
                 throw SchemeException::Expander_Error("Illegal form of one syntax-rule");
         // 查看标识符是否合法,记录标识符
@@ -162,65 +178,64 @@ namespace Expander
         marcos[marco_name] = marco;
     }
 
-    std::pair<std::vector<Datum>, size_t> Expander::Impl::expand_template(const Datum &datum, const Marco_Instantiation &instantiation, size_t depth)
+    Datum Expander::Impl::expand_template(const Datum &datum, const Marco_Instantiation &instantiation, std::vector<size_t> &path)
     {
         switch (datum.getType())
         {
         case Datum_Type::D_Pair:
         {
-            std::vector<std::pair<std::vector<Datum>, size_t>> expand_datums;
             auto list = divide_proper_list(datum);
-            if (list && list->size() > 0) // proper list 查看有没有...
+            if (list)
             {
+                std::vector<Datum> expand_datums;
                 for (size_t index = 0; index < list->size(); index++)
                 {
+                    if (equal_to_symbol(list->at(index), "..."))
+                        throw SchemeException::Expander_Error("Illegal ... for template");
                     if (index + 1 < list->size() && equal_to_symbol(list->at(index + 1), "..."))
                     {
-                        expand_datums.push_back(expand_template(list->at(index), instantiation, depth + 1));
+                        size_t count = repeat_count(list->at(index), instantiation, path);
+                        for (size_t i = 0; i < count; i++)
+                        {
+                            path.push_back(i);
+                            expand_datums.push_back(expand_template(list->at(index), instantiation, path));
+                            path.pop_back();
+                        }
                         index++;
                     }
                     else
-                        expand_datums.push_back(expand_template(list->at(index), instantiation, depth));
+                        expand_datums.push_back(expand_template(list->at(index), instantiation, path));
                 }
-                return {list_proper_lists(expand_datums), depth};
+                return make_proper_list(expand_datums);
             }
-            // 其余情况，递归展开
-            return {list_pairs(expand_template(get_pair(datum).first, instantiation, depth),expand_template(get_pair(datum).second, instantiation, depth)),depth};
+            return make_pairDatum(expand_template(get_pair(datum).first, instantiation, path),
+                                  expand_template(get_pair(datum).second, instantiation, path));
         }
         case Datum_Type::D_Symbol:
         {
             auto symbol_name = get_symbol(datum);
             if (symbol_name == "...")
                 throw SchemeException::Expander_Error("Illegal ... for template");
-            if (instantiation.identifiers.find(symbol_name) != instantiation.identifiers.end())
+            auto it = instantiation.identifiers.find(symbol_name);
+            if (it != instantiation.identifiers.end())
             {
-                if (instantiation.identifiers.at(symbol_name).second != 0 && instantiation.identifiers.at(symbol_name).second < depth)
-                    throw SchemeException::Expander_Error("Illegal ... for template");
-                return {{instantiation.identifiers.at(symbol_name).first}, depth};
+                if (it->second.second == 0)
+                    return it->second.first;
+                if (path.size() != it->second.second)
+                    throw SchemeException::Expander_Error("Illegal depth for template");
+                return value_at_path(it->second.first, path);
             }
-
-            return {{datum}, depth};
-            /*
-            if(find_derived(symbol_name)!=-1||find_keyword(symbol_name)!=-1||find_syntaxword(symbol_name)!=-1)
-                return datum;
-
-            // 我们对其他认为是顶层自由标识符,起别名处理
-            if (global_alias_map.find(symbol_name) != global_alias_map.end())
-                return make_symbolDatum(global_alias[global_alias_map[symbol_name]]);
-            global_alias.push_back(symbol_name);
-            global_alias_map[symbol_name] = global_alias_id;
-            global_alias_id++;
-            return make_symbolDatum(get_global_alias(global_alias_id - 1));
-            */
+            return datum;
         }
         default:
-            return {{datum}, depth};
+            return datum;
         }
     }
 
     Datum_Utility::Datum Expander::Impl::expand_template(const Datum &datum, const Marco_Instantiation &instantiation)
     {
-        return expand_template(datum, instantiation, 0).first[0];
+        std::vector<size_t> path;
+        return expand_template(datum, instantiation, path);
     }
 
     Datum_Utility::Datum Expander::Impl::expand_marco(const std::vector<Datum> &datums) // 已知第一个为已经存在的宏名
@@ -228,7 +243,7 @@ namespace Expander
         auto marco = marcos[get_symbol(datums[0])];
         auto marco_istantiation = marco.matching(datums);
         if (!marco_istantiation) // 没找到对应规则
-            return make_proper_list(datums);
+            throw SchemeException::Expander_Error("No matching macro rule");
         return expand_template(marco_istantiation->template_datum, marco_istantiation.value());
     }
 
@@ -377,9 +392,9 @@ namespace Expander
                                                             make_proper_list({make_symbolDatum("if"), tmp, make_proper_list({clause->at(2), tmp}), cond_datum})));
                 continue;
             }
-            cond_datum = make_pairDatum(make_proper_list({make_symbolDatum("if"), clause->at(0),
-                                                          make_pairDatum(make_symbolDatum("begin"), make_proper_list(clause.value(), 1))}),
-                                        cond_datum);
+            cond_datum = make_proper_list({make_symbolDatum("if"), clause->at(0),
+                                           make_pairDatum(make_symbolDatum("begin"), make_proper_list(clause.value(), 1)),
+                                           cond_datum});
         }
         return cond_datum;
     }
@@ -454,12 +469,12 @@ namespace Expander
         {
             std::string symbol_name = get_symbol(datums->at(0));
             if (marcos.find(symbol_name) != marcos.end())
-                return expand_marco(datums.value());
+                return expand(expand_marco(datums.value()));
             if (find_keyword(symbol_name) != -1)
                 return expand_keyword(datums.value());
             if (find_derived(symbol_name) != -1)
-                return expand_derived(datums.value());
-            return expand(datum);
+                return expand(expand_derived(datums.value()));
+            return expand(datums.value());
         }
         else if (datums->at(0).getType() == Datum_Type::D_Pair)
             return expand(datums.value());
@@ -488,32 +503,20 @@ namespace Expander
             std::string symbol_name = get_symbol(datums->at(0));
             if (symbol_name == "define-syntax") // 宏定义
             {
+                if (!impl_->in_definition_section)
+                    throw SchemeException::Expander_Error("define-syntax must appear before expressions");
                 impl_->define_marco(datums.value());
                 return std::nullopt;
             }
-            if (impl_->marcos.find(symbol_name) != impl_->marcos.end()) // 二次展开是因为展开宏名的过程中我们在处理别名，而没有完整递归展开所有
-                return impl_->expand(impl_->expand_marco(datums.value()));
-            if (find_keyword(symbol_name) != -1)
-                return impl_->expand_keyword(datums.value());
-            if (find_derived(symbol_name) != -1)
-                return impl_->expand_derived(datums.value());
-            return impl_->expand(datum);
         }
-        else if (datums->at(0).getType() == Datum_Type::D_Pair)
-            return impl_->expand(datums.value());
-        return datum;
+        impl_->in_definition_section = false;
+        return impl_->expand(datum);
     }
 
     void Expander::register_aliases(Frame::CompileEnv &compile_environment) const
     {
         // TODO Expander: register definition-site aliases from impl_ in the compile environment.
-        for (int index = impl_->global_alias_id; index >= 0; index--)
-        {
-            if (compile_environment.resolve(impl_->global_alias[index]) == std::make_pair(-1, -1))
-            {
-                break;
-            }
-            compile_environment.add_alias(impl_->global_alias[index], impl_->get_global_alias(index));
-        }
+        for (size_t index = 0; index < impl_->global_alias.size(); index++)
+            compile_environment.add_alias(impl_->get_global_alias(index), impl_->global_alias[index]);
     }
 }

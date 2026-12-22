@@ -106,20 +106,20 @@ namespace Datum_Utility
         return Datum(std::make_shared<DatumTemplate<T, D>>(val));
     }
 
-    inline Datum make_pairDatum(Datum, Datum);
-    inline Datum make_rationalDatum(std::pair<int, int>);
-    inline Datum make_symbolDatum(std::string);
-    inline Datum make_boolDatum(bool value);
+    Datum make_pairDatum(Datum, Datum);
+    Datum make_rationalDatum(std::pair<int, int>);
+    Datum make_symbolDatum(std::string);
+    Datum make_boolDatum(bool value);
     Datum make_lambdaExpression(Datum, Datum);
     Datum make_setExpression(Datum, Datum);
 
     Datum make_proper_list(const std::vector<Datum> &, size_t start = 0);
     std::optional<std::vector<Datum>> divide_proper_list(const Datum &); // 并非proper list的时候会返回空vector
 
-    inline std::string get_symbol(const Datum &);
-    inline std::pair<Datum, Datum> get_pair(const Datum &);
+    std::string get_symbol(const Datum &);
+    std::pair<Datum, Datum> get_pair(const Datum &);
 
-    inline bool equal_to_symbol(const Datum &, const std::string &);
+    bool equal_to_symbol(const Datum &, const std::string &);
 
 }
 #endif // SCHEME_PRO_DATUM_H
