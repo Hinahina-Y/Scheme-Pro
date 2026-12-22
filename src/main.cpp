@@ -1,3 +1,4 @@
+//bonus: finish A&D
 #include "Reader.h"
 #include "Expander.h"
 #include "Analyzer.h"
@@ -82,7 +83,7 @@ int main()
             expander.register_aliases(compile_environment);
             datum = expand_datum.value();
             auto ast_node = Analyzer::analyze(datum, compile_environment);
-            auto result = Evaluator::evaluate(*ast_node, *env_ptr, false);
+            auto result = Evaluator::evaluate(*ast_node, *env_ptr, true);
             if (result.getType() != Datum_Utility::Datum_Type::D_Void)
             {
                 result->write(std::cout);

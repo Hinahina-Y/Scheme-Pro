@@ -21,7 +21,7 @@ namespace Evaluator
     Datum EvalResult::get_result() const
     {
         if (std::get_if<Datum>(&result) == nullptr)
-            throw SchemeException::Evaluator_Error("TailCall not implemented");
+            throw SchemeException::Evaluator_Error("Error attempt to get result of tail_call");
         return std::get<Datum>(result);
     }
 
@@ -87,9 +87,27 @@ namespace Evaluator
         return body.back()->eval(*local_environment, true);
     }
 
+    namespace
+    {
+        //尾递归的辅助处理函数
+        Datum run_tail_calls(EvalResult eval_result)
+        {
+            while (std::get_if<TailCall>(&eval_result.result))
+            {
+                auto tail_call = std::move(std::get<TailCall>(eval_result.result));
+                if (tail_call.procedure.getType() != Datum_Type::D_Primitive &&
+                    tail_call.procedure.getType() != Datum_Type::D_Closure)
+                    throw SchemeException::Unexpected_Type("Attempt to call a non-procedure");
+                eval_result = std::static_pointer_cast<ProcedureDatum>(tail_call.procedure.base)
+                                  ->apply(tail_call.arguments, *tail_call.environment);
+            }
+            return eval_result.get_result();
+        }
+    }
+
     Datum evaluate(const ASTNodeBase &node, Env &environment, bool tail_position)
     {
-        return node.eval(environment, tail_position).get_result();
+        return run_tail_calls(node.eval(environment, tail_position));//计算完调用尾递归处理
     }
 
     Datum apply(const Datum &procedure, const std::vector<Datum> &arguments, Env &environment)
@@ -98,9 +116,8 @@ namespace Evaluator
             procedure.getType() != Datum_Type::D_Closure)
             throw SchemeException::Unexpected_Type("Attempt to call a non-procedure");
 
-        return std::static_pointer_cast<ProcedureDatum>(procedure.base)
-            ->apply(arguments, environment)
-            .get_result();
+        return run_tail_calls(std::static_pointer_cast<ProcedureDatum>(procedure.base)
+                                  ->apply(arguments, environment));
     }
 
     std::shared_ptr<Env> make_global_environment(CompileEnv &compile_environment)
@@ -108,7 +125,8 @@ namespace Evaluator
         auto global_environment = std::make_shared<Env>();
 
         auto add_primitive = [&](const std::string &name,
-                                 std::function<Datum(const std::vector<Datum> &)> function) {
+                                 std::function<Datum(const std::vector<Datum> &)> function)
+        {
             compile_environment.add(name);
             global_environment->add(make_PrimitiveDatum(name, std::move(function)));
         };
@@ -160,7 +178,7 @@ namespace AST
         return EvalResult(environment.get(address.first, address.second));
     }
 
-    EvalResult CallNode::eval(Frame::Env &environment, bool) const
+    EvalResult CallNode::eval(Frame::Env &environment, bool tail_position) const
     {
         Datum procedure = function->eval(environment, false).get_result();
 
@@ -168,6 +186,9 @@ namespace AST
         argument_datums.reserve(arguments.size());
         for (const auto &argument : arguments)
             argument_datums.push_back(argument->eval(environment, false).get_result());
+
+        if (tail_position) // 尾递归
+            return EvalResult(TailCall{procedure, argument_datums, environment.shared_from_this()});
 
         return EvalResult(Evaluator::apply(procedure, argument_datums, environment));
     }
@@ -193,14 +214,14 @@ namespace AST
 
     Evaluator::EvalResult DefineNode::eval(Frame::Env &environment, bool) const
     {
-        (void)environment.add(value->eval(environment, false).get_result());
+        (void)environment.add(evaluate(*value, environment, true));
         return EvalResult(Datum(std::make_shared<VoidDatum>()));
     }
 
     Evaluator::EvalResult SetNode::eval(Frame::Env &environment, bool) const
     {
         auto [depth, index] = address;
-        environment.set(depth, index, value->eval(environment, false).get_result());
+        environment.set(depth, index, evaluate(*value, environment, true));
         return EvalResult(Datum(std::make_shared<VoidDatum>()));
     }
 
