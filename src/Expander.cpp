@@ -22,7 +22,7 @@ namespace Expander
         void new_global_alias(const std::string &);
         std::string get_global_alias(int64_t alias_id);
 
-        void register_locals(const Formal::Formals&,std::unordered_map<std::string,size_t>&);
+        void register_locals(const Formal::Formals &, std::unordered_map<std::string, size_t> &);
 
         Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &,
                                              std::vector<size_t> &, const std::unordered_map<std::string, size_t> &);
@@ -31,7 +31,7 @@ namespace Expander
         Datum_Utility::Datum expand_let(const std::vector<Datum> &);
         Datum_Utility::Datum expand_letrec(const std::vector<Datum> &);
         Datum_Utility::Datum expand_cond(const std::vector<Datum> &);
-        
+
         void define_marco(const std::vector<Datum> &);
 
         Datum_Utility::Datum expand_marco(const std::vector<Datum> &);
@@ -55,7 +55,7 @@ namespace Expander
 
         int find_syntaxword(const std::string &symbol_name) // 一个symbol name是其他关键语法，为了防止判断冲突，本项目不允许这些作为宏名
         {
-            return String_Utility::find(symbol_name, {"define-syntax", "syntax-rules"});
+            return String_Utility::find(symbol_name, {"define-syntax", "syntax-rules","else","=>"});
         }
 
         std::vector<Datum> make_let_datums(std::pair<Datum, Datum> binding, Datum expression) // 返回let语句
@@ -74,7 +74,7 @@ namespace Expander
             }
             return value;
         }
-        //将datum中所有非自由标识符收集
+        // 将datum中所有非自由标识符收集
         void collect_identifiers(const Datum &datum, const Marco_Instantiation &instantiation, std::vector<std::string> &names)
         {
             if (datum.getType() == Datum_Type::D_Symbol)
@@ -91,7 +91,7 @@ namespace Expander
                 collect_identifiers(cdr, instantiation, names);
             }
         }
-        //根据datum中的非自由标识符匹配的片段个数，决定当前位置...的重复次数
+        // 根据datum中的非自由标识符匹配的片段个数，决定当前位置...的重复次数
         size_t repeat_count(const Datum &datum, const Marco_Instantiation &instantiation, const std::vector<size_t> &path)
         {
             std::vector<std::string> names;
@@ -122,9 +122,9 @@ namespace Expander
             return count;
         }
 
-        std::string get_local_alias(std::string origin_name,int64_t alias_id)
+        std::string get_local_alias(std::string origin_name, int64_t alias_id)
         {
-            return "#"+origin_name+"#"+std::to_string(alias_id);
+            return "#" + origin_name + "#" + std::to_string(alias_id);
         }
     }
 
@@ -139,25 +139,25 @@ namespace Expander
     {
         std::string alias = "##" + origin_name + "#" + std::to_string(global_alias_id);
         global_alias.push_back(origin_name);
-        global_alias_map[alias] = global_alias_id;
+        global_alias_map[origin_name] = global_alias_id;
         global_alias_id++;
     }
 
-    void Expander::Impl::register_locals(const Formal::Formals& formal,std::unordered_map<std::string,size_t>& local_alias)
+    void Expander::Impl::register_locals(const Formal::Formals &formal, std::unordered_map<std::string, size_t> &local_alias)
     {
-        for(const auto& parameter:formal.parameters)
+        for (const auto &parameter : formal.parameters)
         {
-            if(local_alias.find(parameter)==local_alias.end())
+            if (local_alias.find(parameter) == local_alias.end())
             {
-                local_alias.insert_or_assign(parameter,local_alias_id);
+                local_alias.insert_or_assign(parameter, local_alias_id);
                 local_alias_id++;
             }
         }
-        if(formal.rest_parameter)
+        if (formal.rest_parameter)
         {
-            if(local_alias.find(formal.rest_parameter.value())==local_alias.end())
+            if (local_alias.find(formal.rest_parameter.value()) == local_alias.end())
             {
-                local_alias.insert_or_assign(formal.rest_parameter.value(),local_alias_id);
+                local_alias.insert_or_assign(formal.rest_parameter.value(), local_alias_id);
                 local_alias_id++;
             }
         }
@@ -174,30 +174,30 @@ namespace Expander
             if (list)
             {
                 std::unordered_map<std::string, size_t> local_alias{locals};
-                //判断是否需要更改局部绑定名
+                // 判断是否需要更改局部绑定名
                 if (!list->empty() && list->at(0).getType() == Datum_Type::D_Symbol) // 对于表达式，我们额外判断是否有局部绑定
                 {
                     std::string symbol_name = get_symbol(list->at(0));
-                    //let和letrec转成lambda处理
-                    if(symbol_name=="let")
-                        return expand_template(expand_let(list.value()),instantiation,path,locals);
-                    if(symbol_name=="letrec")
-                        return expand_template(expand_letrec(list.value()),instantiation,path,locals);
-                    //lambda将局部绑定记录在local_alias中,再逐个展开
+                    // let和letrec转成lambda处理
+                    if (symbol_name == "let")
+                        return expand_template(expand_let(list.value()), instantiation, path, locals);
+                    if (symbol_name == "letrec")
+                        return expand_template(expand_letrec(list.value()), instantiation, path, locals);
+                    // lambda将局部绑定记录在local_alias中,再逐个展开
                     if (symbol_name == "lambda")
                     {
-                        if(list->size()<2)
-                        throw SchemeException::Expander_Error("lambda expects formals and at least one body expression");
+                        if (list->size() < 2)
+                            throw SchemeException::Expander_Error("lambda expects formals and at least one body expression");
                         auto formal_info = Formal::parse_formals(list->at(1));
-                        register_locals(formal_info,local_alias);
+                        register_locals(formal_info, local_alias);
                     }
                 }
 
                 std::vector<Datum> expand_datums;
                 for (size_t index = 0; index < list->size(); index++)
                 {
-                    //if (equal_to_symbol(list->at(index), "..."))
-                    //    throw SchemeException::Expander_Error("Illegal ... for template");
+                    // if (equal_to_symbol(list->at(index), "..."))
+                    //     throw SchemeException::Expander_Error("Illegal ... for template");
                     if (index + 1 < list->size() && equal_to_symbol(list->at(index + 1), "..."))
                     {
                         size_t count = repeat_count(list->at(index), instantiation, path);
@@ -231,10 +231,13 @@ namespace Expander
                     throw SchemeException::Expander_Error("Illegal depth for template");
                 return value_at_path(it->second.first, path);
             }
-            if (find_keyword(symbol_name) == -1 && find_derived(symbol_name) == -1 && find_syntaxword(symbol_name) == -1) // 自由标识符
+            if (find_keyword(symbol_name) == -1 &&
+                find_derived(symbol_name) == -1 &&
+                find_syntaxword(symbol_name) == -1 &&
+                marcos.find(symbol_name) == marcos.end()) // 自由标识符
             {
-                if(locals.find(symbol_name)!=locals.end())//有local改名
-                    return make_symbolDatum(get_local_alias(symbol_name,locals.at(symbol_name)));
+                if (locals.find(symbol_name) != locals.end()) // 有local改名
+                    return make_symbolDatum(get_local_alias(symbol_name, locals.at(symbol_name)));
                 if (global_alias_map.find(symbol_name) == global_alias_map.end())
                     new_global_alias(symbol_name);
                 return make_symbolDatum(get_global_alias(global_alias_map[symbol_name]));
@@ -302,7 +305,6 @@ namespace Expander
         // 都合法,则存下宏
         marcos[marco_name] = marco;
     }
-
 
     Datum_Utility::Datum Expander::Impl::expand_marco(const std::vector<Datum> &datums) // 已知第一个为已经存在的宏名
     {
@@ -442,7 +444,7 @@ namespace Expander
             }
             if (clause->size() == 1) //(test)
             {
-                auto tmp = make_symbolDatum(get_local_alias("tmp",local_alias_id));
+                auto tmp = make_symbolDatum(get_local_alias("tmp", local_alias_id));
                 local_alias_id++;
                 cond_datum = expand_derived(make_let_datums({tmp, clause->at(0)},
                                                             make_proper_list({make_symbolDatum("if"), tmp, tmp, cond_datum})));
@@ -452,7 +454,7 @@ namespace Expander
             {
                 if (clause->size() != 3)
                     throw SchemeException::Expander_Error("test => for cond expects extactly one arguments");
-                auto tmp = make_symbolDatum(get_local_alias("tmp",local_alias_id));
+                auto tmp = make_symbolDatum(get_local_alias("tmp", local_alias_id));
                 local_alias_id++;
                 cond_datum = expand_derived(make_let_datums({tmp, clause->at(0)},
                                                             make_proper_list({make_symbolDatum("if"), tmp, make_proper_list({clause->at(2), tmp}), cond_datum})));
@@ -485,7 +487,7 @@ namespace Expander
 
             for (size_t index = datums.size() - 2; index > 0; index--)
             {
-                auto tmp = make_symbolDatum(get_local_alias("tmp",local_alias_id));
+                auto tmp = make_symbolDatum(get_local_alias("tmp", local_alias_id));
                 local_alias_id++;
                 and_datum = expand_let(make_let_datums({tmp, datums[index]},
                                                        make_proper_list({make_symbolDatum("if"), tmp, and_datum, tmp})));
@@ -501,7 +503,7 @@ namespace Expander
 
             for (size_t index = datums.size() - 2; index > 0; index--)
             {
-                auto tmp = make_symbolDatum(get_local_alias("tmp",local_alias_id));
+                auto tmp = make_symbolDatum(get_local_alias("tmp", local_alias_id));
                 local_alias_id++;
                 or_datum = expand_let(make_let_datums({tmp, datums[index]},
                                                       make_proper_list({make_symbolDatum("if"), tmp, tmp, or_datum})));
@@ -535,11 +537,11 @@ namespace Expander
         {
             std::string symbol_name = get_symbol(datums->at(0));
             if (marcos.find(symbol_name) != marcos.end())
-                return expand(expand_marco(datums.value()));//expand_marco只保证该宏内容展开,无法保证递归
+                return expand(expand_marco(datums.value())); // expand_marco只保证该宏内容展开,无法保证递归
             if (find_keyword(symbol_name) != -1)
                 return expand_keyword(datums.value());
             if (find_derived(symbol_name) != -1)
-                return expand(expand_derived(datums.value()));//同expand_marco
+                return expand(expand_derived(datums.value())); // 同expand_marco
             return expand(datums.value());
         }
         else if (datums->at(0).getType() == Datum_Type::D_Pair)
