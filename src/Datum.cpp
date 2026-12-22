@@ -91,7 +91,6 @@ namespace Datum_Utility
         out << "()";
     }
 
-
     Datum make_pairDatum(Datum car, Datum cdr) // 一个简单的包装函数，包装pair
     {
         return make_datum<std::pair<Datum, Datum>, Datum_Type::D_Pair>({car, cdr});
@@ -109,7 +108,7 @@ namespace Datum_Utility
 
     Datum make_boolDatum(bool value)
     {
-        return make_datum<bool,Datum_Type::D_Boolean>(value);
+        return make_datum<bool, Datum_Type::D_Boolean>(value);
     }
 
     Datum make_lambdaExpression(Datum parament, Datum expression) // 包装成lambda表达式.这里的expression默认是一个proper list
@@ -119,7 +118,7 @@ namespace Datum_Utility
 
     Datum make_setExpression(Datum variant, Datum value)
     {
-        return make_proper_list({make_symbolDatum("set!"),variant,value});
+        return make_proper_list({make_symbolDatum("set!"), variant, value});
     }
 
     std::string get_symbol(const Datum &datum)
@@ -132,11 +131,11 @@ namespace Datum_Utility
         return std::static_pointer_cast<PairDatum>(datum.base)->value;
     }
 
-    Datum make_proper_list(const std::vector<Datum> &proper_list,size_t start_index)
+    Datum make_proper_list(const std::vector<Datum> &proper_list, size_t start_index)
     {
         Datum result = NilAccessor::nil_datum();
-        for (size_t i=proper_list.size();i>start_index;i--)
-            result = make_pairDatum(proper_list[i-1], result);
+        for (size_t i = proper_list.size(); i > start_index; i--)
+            result = make_pairDatum(proper_list[i - 1], result);
         return result;
     }
 
@@ -154,10 +153,9 @@ namespace Datum_Utility
             return std::nullopt;
         return datums;
     }
-    
 
-    bool equal_to_symbol(const Datum& datum,const std::string& symbol_name)
+    bool equal_to_symbol(const Datum &datum, const std::string &symbol_name)
     {
-        return datum.getType()==Datum_Type::D_Symbol&&get_symbol(datum)==symbol_name;
+        return datum.getType() == Datum_Type::D_Symbol && get_symbol(datum) == symbol_name;
     }
 }

@@ -25,15 +25,15 @@ namespace Frame
         void add_alias(const std::string &, const std::string &);
     };
 
-    struct Env: public std::enable_shared_from_this<Env>
+    struct Env : public std::enable_shared_from_this<Env>
     {
         std::shared_ptr<Env> parent;
-        std::vector<Datum_Utility::Datum> local_vars;//存储变量对应的值
+        std::vector<Datum_Utility::Datum> local_vars; // 存储变量对应的值
 
         explicit Env(std::shared_ptr<Env> = {});
         Datum_Utility::Datum get(int depth, int index) const;
         void set(int depth, int index, Datum_Utility::Datum);
-        std::pair<int,int> add(Datum_Utility::Datum);
+        std::pair<int, int> add(Datum_Utility::Datum);
     };
 }
 

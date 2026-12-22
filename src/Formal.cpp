@@ -13,7 +13,7 @@ namespace Formal
         throw SchemeException::Incorrect_Form(message, SchemeException::Position::Analyzer);
     }
 
-     // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。
+    // 解析 lambda 参数表：固定参数、dotted rest 参数和 rest-only 参数。
     Formals parse_formals(const Datum &formals)
     {
         Formals result;
@@ -54,8 +54,5 @@ namespace Formal
 
         return result;
     }
-
-
-
 
 } // namespace Formal

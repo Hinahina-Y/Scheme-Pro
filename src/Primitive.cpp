@@ -352,7 +352,7 @@ namespace Primitive
             auto [car0, cdr0] = std::static_pointer_cast<PairDatum>(datums[0].base)->value;
             auto [car1, cdr1] = std::static_pointer_cast<PairDatum>(datums[1].base)->value;
             return make_boolDatum(predicate_equal(std::vector<Datum>{car0, car1}) &&
-                                                           predicate_equal(std::vector<Datum>{cdr0, cdr1}));
+                                  predicate_equal(std::vector<Datum>{cdr0, cdr1}));
         }
         default:
             return make_boolDatum(datums[0].get() == datums[1].get());
@@ -371,7 +371,7 @@ namespace Primitive
     {
         if (!datums.empty())
             throw SchemeException::Unexpected_Type("newline expects exactly no argument");
-        std::cout<<'\n';
+        std::cout << '\n';
         return Datum(std::make_shared<VoidDatum>());
     }
 }

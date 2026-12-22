@@ -3,12 +3,15 @@
 
 #include <algorithm>
 
-namespace Frame {
-    namespace {
-        int depth_to_root(const CompileEnv* environment)
+namespace Frame
+{
+    namespace
+    {
+        int depth_to_root(const CompileEnv *environment)
         {
             int depth = 0;
-            while (environment->parent) {
+            while (environment->parent)
+            {
                 environment = environment->parent;
                 ++depth;
             }
@@ -18,14 +21,15 @@ namespace Frame {
 
     CompileEnv::CompileEnv() : parent(nullptr) {}
 
-    CompileEnv::CompileEnv(CompileEnv* parent, const std::vector<std::string>& local)
+    CompileEnv::CompileEnv(CompileEnv *parent, const std::vector<std::string> &local)
         : parent(parent), local_vars(local) {}
 
-    std::pair<int, int> CompileEnv::resolve(const std::string& name) const
+    std::pair<int, int> CompileEnv::resolve(const std::string &name) const
     {
         int depth = 0;
-        const CompileEnv* environment = this;
-        while (environment) {
+        const CompileEnv *environment = this;
+        while (environment)
+        {
             const auto found = std::find(environment->local_vars.begin(),
                                          environment->local_vars.end(), name);
             if (found != environment->local_vars.end())
@@ -35,10 +39,12 @@ namespace Frame {
         }
 
         const int root_depth = depth_to_root(this);
-        const CompileEnv* root = this;
-        while (root->parent) root = root->parent;
+        const CompileEnv *root = this;
+        while (root->parent)
+            root = root->parent;
         const auto alias = root->introduced_aliases.find(name);
-        if (alias != root->introduced_aliases.end()) {
+        if (alias != root->introduced_aliases.end())
+        {
             const auto found = std::find(root->local_vars.begin(), root->local_vars.end(),
                                          alias->second);
             if (found != root->local_vars.end())
@@ -47,7 +53,7 @@ namespace Frame {
         return {-1, -1};
     }
 
-    std::pair<int, int> CompileEnv::add(const std::string& name)
+    std::pair<int, int> CompileEnv::add(const std::string &name)
     {
         const int index = static_cast<int>(local_vars.size());
         local_vars.push_back(name);
@@ -66,44 +72,45 @@ namespace Frame {
         return parent == nullptr;
     }
 
-    void CompileEnv::add_alias(const std::string& introduced, const std::string& original)
+    void CompileEnv::add_alias(const std::string &introduced, const std::string &original)
     {
-        CompileEnv* root = this;
-        while (root->parent) root = root->parent;
+        CompileEnv *root = this;
+        while (root->parent)
+            root = root->parent;
         root->introduced_aliases.insert_or_assign(introduced, original);
     }
 
-    Env::Env(std::shared_ptr<Env> env_parent):parent{env_parent},local_vars{} {};
+    Env::Env(std::shared_ptr<Env> env_parent) : parent{env_parent}, local_vars{} {};
 
     Datum_Utility::Datum Env::get(int depth, int index) const
     {
-        auto setting_env=shared_from_this();
-        while(depth>0&&setting_env)
+        auto setting_env = shared_from_this();
+        while (depth > 0 && setting_env)
         {
-            setting_env=setting_env->parent;
+            setting_env = setting_env->parent;
             depth--;
         }
-        if(depth>0||setting_env->local_vars.size()<=index)
+        if (depth > 0 || setting_env->local_vars.size() <= index)
             throw SchemeException::Fatal_Error("Different bindings in CompileEnv and Env");
         return setting_env->local_vars[index];
     }
 
     void Env::set(int depth, int index, Datum_Utility::Datum datum)
     {
-        auto setting_env=shared_from_this();
-        while(depth>0&&setting_env)
+        auto setting_env = shared_from_this();
+        while (depth > 0 && setting_env)
         {
-            setting_env=setting_env->parent;
+            setting_env = setting_env->parent;
             depth--;
         }
-        if(depth>0||setting_env->local_vars.size()<=index)
+        if (depth > 0 || setting_env->local_vars.size() <= index)
             throw SchemeException::Fatal_Error("Different bindings in CompileEnv and Env");
-        setting_env->local_vars[index]=datum;
+        setting_env->local_vars[index] = datum;
     }
 
-    std::pair<int,int> Env::add(Datum_Utility::Datum datum)
+    std::pair<int, int> Env::add(Datum_Utility::Datum datum)
     {
         local_vars.push_back(datum);
-        return {0,local_vars.size()-1};
+        return {0, local_vars.size() - 1};
     }
 }

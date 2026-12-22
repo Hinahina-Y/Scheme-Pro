@@ -4,9 +4,6 @@
 #include "Datum.h"
 #include "Evaluator.h"
 
-
-
-
 namespace Primitive
 {
     using namespace Datum_Utility;

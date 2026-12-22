@@ -9,38 +9,6 @@ using namespace Marco_Utility;
 
 namespace Expander
 {
-    struct Expander::Impl
-    {
-        // TODO Expander: design persistent macro, definition-section and hygiene state.
-        int64_t global_alias_id = 0;                              // 记录当前可用的顶层别名id,实际上等于global_alias.size()
-        int64_t local_alias_id = 0;                               // 非顶层别名id,这些不需要加入 compile environment
-        std::vector<std::string> global_alias;                    // 所有顶层别名的本名
-        std::unordered_map<std::string, size_t> global_alias_map; // 便于通过名字查询别名
-        std::unordered_map<std::string, Marco> marcos;            // 宏名到宏
-        bool in_definition_section = true;
-
-        void new_global_alias(const std::string &);
-        std::string get_global_alias(int64_t alias_id);
-
-        void register_locals(const Formal::Formals &, std::unordered_map<std::string, size_t> &);
-
-        Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &,
-                                             std::vector<size_t> &, const std::unordered_map<std::string, size_t> &);
-        Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &);
-
-        Datum_Utility::Datum expand_let(const std::vector<Datum> &);
-        Datum_Utility::Datum expand_letrec(const std::vector<Datum> &);
-        Datum_Utility::Datum expand_cond(const std::vector<Datum> &);
-
-        void define_marco(const std::vector<Datum> &);
-
-        Datum_Utility::Datum expand_marco(const std::vector<Datum> &);
-        Datum_Utility::Datum expand_derived(const std::vector<Datum> &);
-        Datum_Utility::Datum expand_keyword(const std::vector<Datum> &);
-        Datum_Utility::Datum expand(const std::vector<Datum> &); // 逐项进行非顶层展开,返回合并的结果
-        Datum_Utility::Datum expand(const Datum &);              // 进行非顶层展开
-    };
-
     namespace
     {
         int find_derived(const std::string &symbol_name)
@@ -55,7 +23,7 @@ namespace Expander
 
         int find_syntaxword(const std::string &symbol_name) // 一个symbol name是其他关键语法，为了防止判断冲突，本项目不允许这些作为宏名
         {
-            return String_Utility::find(symbol_name, {"define-syntax", "syntax-rules","else","=>"});
+            return String_Utility::find(symbol_name, {"define-syntax", "syntax-rules", "else", "=>"});
         }
 
         std::vector<Datum> make_let_datums(std::pair<Datum, Datum> binding, Datum expression) // 返回let语句
@@ -127,6 +95,37 @@ namespace Expander
             return "#" + origin_name + "#" + std::to_string(alias_id);
         }
     }
+    struct Expander::Impl
+    {
+        // TODO Expander: design persistent macro, definition-section and hygiene state.
+        int64_t global_alias_id = 0;                              // 记录当前可用的顶层别名id,实际上等于global_alias.size()
+        int64_t local_alias_id = 0;                               // 非顶层别名id,这些不需要加入 compile environment
+        std::vector<std::string> global_alias;                    // 所有顶层别名的本名
+        std::unordered_map<std::string, size_t> global_alias_map; // 便于通过名字查询别名
+        std::unordered_map<std::string, Marco> marcos;            // 宏名到宏
+        bool in_definition_section = true;
+
+        void new_global_alias(const std::string &);
+        std::string get_global_alias(int64_t alias_id);
+
+        void register_locals(const Formal::Formals &, std::unordered_map<std::string, size_t> &);
+
+        Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &,
+                                             std::vector<size_t> &, const std::unordered_map<std::string, size_t> &);
+        Datum_Utility::Datum expand_template(const Datum &, const Marco_Instantiation &);
+
+        Datum_Utility::Datum expand_let(const std::vector<Datum> &);
+        Datum_Utility::Datum expand_letrec(const std::vector<Datum> &);
+        Datum_Utility::Datum expand_cond(const std::vector<Datum> &);
+
+        void define_marco(const std::vector<Datum> &);
+
+        Datum_Utility::Datum expand_marco(const std::vector<Datum> &);
+        Datum_Utility::Datum expand_derived(const std::vector<Datum> &);
+        Datum_Utility::Datum expand_keyword(const std::vector<Datum> &);
+        Datum_Utility::Datum expand(const std::vector<Datum> &); // 逐项进行非顶层展开,返回合并的结果
+        Datum_Utility::Datum expand(const Datum &);              // 进行非顶层展开
+    };
 
     std::string Expander::Impl::get_global_alias(int64_t alias_id)
     {
@@ -257,7 +256,6 @@ namespace Expander
 
     void Expander::Impl::define_marco(const std::vector<Datum_Utility::Datum> &datums) // 检查宏定义语句的语法
     {
-
         if (datums.size() != 3)
             throw SchemeException::Expander_Error("define_synatx expects extactly two arguments");
         if (datums[1].getType() != Datum_Type::D_Symbol)

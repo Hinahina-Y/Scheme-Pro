@@ -99,7 +99,7 @@ namespace AST
         ASTNode value;
 
     public:
-        DefineNode(std::string define_name,std::pair<int, int> define_address, ASTNode define_value) : name(define_name),address(define_address), value(define_value) {};
+        DefineNode(std::string define_name, std::pair<int, int> define_address, ASTNode define_value) : name(define_name), address(define_address), value(define_value) {};
         Evaluator::EvalResult eval(Frame::Env &, bool tail_position) const override;
     };
     class SetNode : public ASTNodeBase
